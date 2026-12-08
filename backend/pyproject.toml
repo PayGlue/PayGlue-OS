@@ -10,7 +10,7 @@ dependencies = [
     # Without this line the worker crashes when the dev dependencies (which
     # used to pull it in through pytest) are not installed.
     "packaging>=24",
-    "cryptography>=50.0.0,<51",
+    "cryptography>=50.0.0,<52",
     # Pinned to the 6.1 series. A ceiling that spans major versions lets a
     # routine security bump jump a whole release; moving to the next series is
     # a decision, made here.
