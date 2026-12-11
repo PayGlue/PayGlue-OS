@@ -53,7 +53,7 @@ defineExpose({ reset, status })
       v-show="status !== 'interactive'"
       role="status"
       aria-live="polite"
-      class="flex h-8 items-center gap-1.5 text-xs leading-4"
+      class="flex h-8 items-center justify-center gap-1.5 text-center text-xs leading-4"
       :class="status === 'failed' ? 'text-rose-600' : 'text-slate-500'"
     >
       <svg

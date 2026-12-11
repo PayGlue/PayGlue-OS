@@ -66,10 +66,16 @@ def _check_celery_worker() -> tuple[bool, str]:
     try:
         from payglue_backend.config.celery import app as celery_app
 
-        # Inspects currently connected workers rather than queuing a task —
-        # doesn't touch application data and returns immediately if no
-        # worker is listening, instead of waiting on a queue that's stuck.
-        replies = celery_app.control.inspect(timeout=_CELERY_PING_TIMEOUT_SECONDS).ping()
+        # Inspects currently connected workers rather than queuing a task,
+        # so it never touches application data or waits on a stuck queue.
+        #
+        # limit=1 matters: without it the broadcast keeps collecting replies
+        # until the timeout runs out, so every healthy check took the full
+        # three seconds. One reply is all "a worker is alive" needs, and the
+        # timeout still bounds the case where nobody answers.
+        replies = celery_app.control.inspect(
+            timeout=_CELERY_PING_TIMEOUT_SECONDS, limit=1
+        ).ping()
         if not replies:
             return _fail("worker", "no worker responded")
         return True, "ok"

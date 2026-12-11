@@ -13,6 +13,7 @@ import { usePageResetStore } from '../stores/pageReset'
 import { checkHeaderScript, getChangelogForBell, getDeliveryHealth, getGhostStripeStatus, getIntegrationConfig } from '../lib/api'
 import { providerCounts } from '../lib/deliveryHealth'
 import { changelogHref, linkTarget, roadmapHref, statusHref } from '../lib/shellLinks'
+import { accountCardOpener } from '../lib/accountCard'
 import type { ChangelogBellEntry, DeliveryHealthSummary } from '../types/api'
 import { useHeaderScriptStatus } from '../composables/useHeaderScriptStatus'
 import { useTheme } from '../composables/useTheme'
@@ -113,6 +114,16 @@ const justLinkedProviderLabel = computed(() => {
 })
 const orgDropdownOpen = ref(false)
 const accountPopupOpen = ref(false)
+
+// The name block of the account menu opens whatever the build registered there
+// (lib/accountCard). Without a registration it stays a plain block.
+function openAccountCard() {
+  const opener = accountCardOpener.value
+  if (!opener) return
+  accountPopupOpen.value = false
+  mobileSidebarOpen.value = false
+  opener()
+}
 const notificationsOpen = ref(false)
 // PG: the docs button became a help menu. One icon in a cramped rail cannot
 // carry three destinations, and support was the one people could not find at
@@ -631,7 +642,13 @@ watch(
                 v-if="accountPopupOpen"
                 class="absolute bottom-full left-0 z-20 mb-2 w-60 overflow-hidden rounded-xl border border-slate-700 bg-slate-800 shadow-2xl"
               >
-                <div class="border-b border-slate-700 px-4 py-3">
+                <component
+                  :is="accountCardOpener ? 'button' : 'div'"
+                  :type="accountCardOpener ? 'button' : undefined"
+                  class="group block w-full border-b border-slate-700 px-4 py-3 text-left"
+                  :class="accountCardOpener ? 'transition-colors hover:bg-slate-700/50 focus-visible:outline-2 focus-visible:outline-indigo-400' : ''"
+                  @click="openAccountCard"
+                >
                   <div class="flex items-center gap-3">
                     <div class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-indigo-600/30 text-sm font-semibold text-indigo-400">
                       {{ accountDisplayName.charAt(0).toUpperCase() }}
@@ -640,8 +657,15 @@ watch(
                       <p class="truncate text-sm font-medium text-slate-200">{{ accountDisplayName }}</p>
                       <p class="truncate text-xs text-slate-500">{{ session.user?.email }}</p>
                     </div>
+                    <svg
+                      v-if="accountCardOpener"
+                      class="ml-auto h-4 w-4 shrink-0 text-slate-600 transition-all group-hover:-rotate-6 group-hover:text-indigo-300"
+                      fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"
+                    >
+                      <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="12" r="2.2" /><path d="M14 10h4M14 14h3" />
+                    </svg>
                   </div>
-                </div>
+                </component>
                 <div class="p-1">
                   <RouterLink
                     v-if="session.activeTenantSlug"
@@ -1040,8 +1064,26 @@ watch(
 
           <!-- Account popup opens UPWARD (above the footer row) so it is never pushed off-screen -->
           <div v-if="accountPopupOpen" class="border-t border-slate-800 px-4 py-3">
-            <p class="truncate text-xs font-medium text-slate-200">{{ accountDisplayName }}</p>
-            <p class="truncate text-xs text-slate-500">{{ session.user?.email }}</p>
+            <component
+              :is="accountCardOpener ? 'button' : 'div'"
+              :type="accountCardOpener ? 'button' : undefined"
+              class="block w-full text-left"
+              @click="openAccountCard"
+            >
+              <span class="flex items-center gap-2">
+                <span class="min-w-0">
+                  <span class="block truncate text-xs font-medium text-slate-200">{{ accountDisplayName }}</span>
+                  <span class="block truncate text-xs text-slate-500">{{ session.user?.email }}</span>
+                </span>
+                <svg
+                  v-if="accountCardOpener"
+                  class="ml-auto h-4 w-4 shrink-0 text-slate-600"
+                  fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"
+                >
+                  <rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="12" r="2.2" /><path d="M14 10h4M14 14h3" />
+                </svg>
+              </span>
+            </component>
             <button class="mt-2 text-xs text-rose-400 hover:text-rose-300" @click="signOut">Sign out</button>
           </div>
 

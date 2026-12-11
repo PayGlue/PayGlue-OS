@@ -7,4 +7,4 @@ from payglue_backend.authn import polar_access
 
 def test_every_polar_request_pins_the_api_version() -> None:
     assert polar_access._HEADERS["Polar-Version"] == polar_access.POLAR_API_VERSION
-    assert polar_access.POLAR_API_VERSION == "2026-04"
+    assert polar_access.POLAR_API_VERSION == "2026-10"
