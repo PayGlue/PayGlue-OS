@@ -57,6 +57,25 @@ def test_health_worker_reports_ok_when_a_worker_responds() -> None:
     assert json.loads(response.content) == {"worker": "ok", "detail": "ok"}
 
 
+def test_health_worker_stops_waiting_after_the_first_reply() -> None:
+    """Without a reply limit the ping waits out the whole timeout every time.
+
+    That made every healthy check take three seconds, a third of the uptime
+    monitor's budget, before the network had any say.
+    """
+    client = Client()
+    fake_inspect = MagicMock()
+    fake_inspect.ping.return_value = {"celery@worker-1": {"ok": "pong"}}
+
+    with patch(
+        "payglue_backend.config.celery.app.control.inspect", return_value=fake_inspect
+    ) as inspect_mock:
+        client.get("/health/worker")
+
+    assert inspect_mock.call_args.kwargs["limit"] == 1
+    assert inspect_mock.call_args.kwargs["timeout"] == 3
+
+
 def test_health_worker_returns_503_when_no_worker_responds() -> None:
     client = Client()
     fake_inspect = MagicMock()

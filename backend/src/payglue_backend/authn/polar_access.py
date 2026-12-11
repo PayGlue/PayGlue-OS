@@ -29,7 +29,13 @@ class PolarAccessError(Exception):
 # is current, so a field or payload can change under us without a deploy on
 # our side. Pinning keeps the contract we tested against; moving to the next
 # version is a deliberate change here, not a calendar event at Polar.
-POLAR_API_VERSION = "2026-04"
+#
+# 2026-10 since December 2026: Polar retires 2026-04 on 11 January 2027 and
+# answers it with 404 from then on. Nothing we send or read changed between
+# the two versions. 2026-10 is in turn removed with the April 2027 release,
+# and 2027-01 drops fields we use (subscription.price, product_id and
+# product_price_id on checkout links), so that move needs code changes.
+POLAR_API_VERSION = "2026-10"
 
 _HEADERS = {
     "User-Agent": "PayGlue/1.0 (https://payglue.io)",
