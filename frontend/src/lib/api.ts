@@ -811,24 +811,6 @@ export const getPolarSubscriptions = async (
   }
 }
 
-export const cancelPolarSubscription = async (
-  tenantSlug: string,
-  idToken: string,
-  subscriptionId: string,
-  sandbox = false,
-): Promise<Record<string, unknown>> => {
-  try {
-    const { data } = await api.post<Record<string, unknown>>(
-      tenantPath(tenantSlug, 'billing/subscription'),
-      { subscription_id: subscriptionId, sandbox },
-      { headers: { Authorization: `Bearer ${idToken}` } },
-    )
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
 export const getPolarInvoices = async (
   tenantSlug: string,
   idToken: string,
