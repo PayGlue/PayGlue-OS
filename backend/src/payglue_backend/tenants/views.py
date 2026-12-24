@@ -1169,44 +1169,6 @@ class PolarSubscriptionView(_PolarBaseMixin, APIView):
 
         return Response({"subscriptions": subscriptions})
 
-    def post(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        subscription_id = request.data.get("subscription_id")
-        if not subscription_id:
-            return Response(
-                {"detail": "subscription_id required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        from django.conf import settings
-        from payglue_backend.authn.polar_access import _patch, PolarAccessError, POLAR_API_BASE, POLAR_SANDBOX_API_BASE
-
-        use_sandbox = bool(request.data.get("sandbox", False))
-        if use_sandbox:
-            api_key = settings.POLAR_SANDBOX_API_KEY
-            base_url = POLAR_SANDBOX_API_BASE
-        else:
-            api_key = settings.POLAR_API_KEY
-            base_url = POLAR_API_BASE
-
-        if not api_key:
-            return Response({"detail": "Polar API key not configured."}, status=status.HTTP_502_BAD_GATEWAY)
-
-        try:
-            data = _patch(
-                f"{base_url}/v1/subscriptions/{subscription_id}",
-                api_key,
-                {"cancel_at_period_end": True},
-            )
-        except PolarAccessError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
-
-        return Response(data)
-
 
 class PolarInvoicesView(_PolarBaseMixin, APIView):
     def get(self, request: Request, tenant_slug: str) -> Response:
