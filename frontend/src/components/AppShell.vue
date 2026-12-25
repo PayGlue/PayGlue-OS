@@ -5,6 +5,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PayGlueLogo from './PayGlueLogo.vue'
+import ProviderWarningsBanner from './ProviderWarningsBanner.vue'
 import CommandPalette, { type PaletteItem } from './CommandPalette.vue'
 import ShellExtras from './ShellExtras.vue'
 import ReleaseHistoryDialog from './ReleaseHistoryDialog.vue'
@@ -864,6 +865,7 @@ watch(
         </header>
 
         <main class="min-w-0 flex-1 overflow-x-clip p-4 sm:p-6">
+          <ProviderWarningsBanner :warnings="deliveryHealthSummary?.warnings" />
           <div v-if="justLinkedProvider" class="mb-4 flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
             <span>Your {{ justLinkedProviderLabel }} account has been linked to your existing PayGlue OS account.</span>
             <button type="button" class="shrink-0 text-emerald-600 hover:text-emerald-900" @click="justLinkedProvider = null">

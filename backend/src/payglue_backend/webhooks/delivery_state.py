@@ -204,6 +204,42 @@ def needs_you_groups(now: datetime | None = None, tenant_slug: str | None = None
     return groups
 
 
+# Polar webhook API versions that Polar has announced it will retire, with the
+# date. Polar does not move an existing endpoint to a newer version, so the
+# tenant has to switch it in Polar's dashboard before that day, to the version
+# PayGlue is tested against.
+RETIRING_POLAR_WEBHOOK_VERSIONS = {"2026-04": "2027-01-11"}
+RECOMMENDED_POLAR_WEBHOOK_VERSION = "2026-10"
+
+
+def warnings(tenant_slug: str) -> list[dict]:
+    """Things the tenant has to change on the provider's side before they break.
+    Today only one: the latest Polar webhook arrived with an API version Polar
+    is retiring."""
+    latest = (
+        stored(tenant_slug)
+        .filter(provider="polar")
+        .order_by("-created_at", "-id")
+        .only("provider", "payload_snapshot")
+        .first()
+    )
+    if latest is None:
+        return []
+    version = latest.polar_api_version
+    retires_on = RETIRING_POLAR_WEBHOOK_VERSIONS.get(version)
+    if retires_on is None:
+        return []
+    return [
+        {
+            "code": "polar_webhook_api_version_retiring",
+            "provider": "polar",
+            "api_version": version,
+            "retires_on": retires_on,
+            "switch_to": RECOMMENDED_POLAR_WEBHOOK_VERSION,
+        }
+    ]
+
+
 def summary(tenant_slug: str, now: datetime | None = None) -> dict:
     """What the dashboard, the connections overview and the sidebar show for
     one tenant: counts per state, the same per provider, and the needs_you
@@ -233,4 +269,5 @@ def summary(tenant_slug: str, now: datetime | None = None) -> dict:
             }
             for group in needs_you_groups(now, tenant_slug)
         ],
+        "warnings": warnings(tenant_slug),
     }

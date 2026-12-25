@@ -188,6 +188,19 @@ export interface DeliveryHealthSummary {
   counts: Record<DeliveryState, number>
   providers: Record<string, Record<DeliveryState, number>>
   needs_you: NeedsYouGroup[]
+  /** Settings the tenant has to change on the provider's side before they break. */
+  warnings?: ProviderWarning[]
+}
+
+/** Today one kind: the latest Polar webhook used an API version Polar is retiring. */
+export interface ProviderWarning {
+  code: 'polar_webhook_api_version_retiring'
+  provider: string
+  api_version: string
+  /** ISO date, for example 2027-01-11. */
+  retires_on: string
+  /** The version to set instead. */
+  switch_to: string
 }
 
 export interface ReplayWebhookEventResult {
