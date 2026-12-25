@@ -133,7 +133,7 @@ describe('TenantOnboardingView', () => {
 
   it('says there is no room to somebody without a publication of their own', async () => {
     vi.mocked(createTenant).mockRejectedValue(
-      new ApiHttpError('This installation can run up to 3 publications.', 402, {
+      new ApiHttpError('This installation can run 1 publication.', 402, {
         upgrade_required: true,
       }),
     )
@@ -214,7 +214,7 @@ describe('TenantOnboardingView', () => {
       vi.mocked(createTenant).mockRejectedValue(new ApiHttpError('full', 402, { upgrade_required: true }))
 
       const router = await open()
-      await fireEvent.update(screen.getByPlaceholderText('Acme Media'), 'The fourth')
+      await fireEvent.update(screen.getByPlaceholderText('Acme Media'), 'The second')
       await waitFor(() => expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled())
       await fireEvent.click(screen.getByRole('button', { name: /continue/i }))
 

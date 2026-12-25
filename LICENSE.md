@@ -10,7 +10,7 @@ License text copyright © 2017 MariaDB Corporation Ab, All Rights Reserved. "Bus
 
 **Additional Use Grant:** You may make production use of the Licensed Work, including commercial use, as follows:
 
-(a) **Free use.** Each Installation may be used in production for up to three Publications.
+(a) **Free use.** Each Installation may be used in production for one Publication.
 
 (b) **Use with a licence key.** An Installation with a valid PayGlue OS licence key may be used in production for as many Publications as that licence covers.
 
@@ -69,8 +69,8 @@ In consideration of the right to use this License's text and the "Business Sourc
 ## In plain language (not part of the license)
 
 - **Can I read the source code?** Yes, all of it.
-- **Can I run PayGlue OS for myself, my company or my clients?** Yes, also commercially. Up to three publications per installation are free, with all features. More need a licence key.
-- **What happens when my licence ends?** Everything you set up keeps running. Only new publications beyond the free three have to wait for a new licence.
+- **Can I run PayGlue OS for myself, my company or my clients?** Yes, also commercially. One publication per installation is free, with all features. More need a licence key.
+- **What happens when my licence ends?** Everything you set up keeps running. Only new publications have to wait for a new licence.
 - **Can I change the code?** Yes.
 - **Can I offer PayGlue OS as a hosted service that others sign up for?** Not without a separate commercial license from us. Write to [team@payglue.io](mailto:team@payglue.io) and tell us what you have in mind. We decide on each request.
 - **Does it become open source?** Yes. Each version changes to the Apache License 2.0 four years after its first public release.

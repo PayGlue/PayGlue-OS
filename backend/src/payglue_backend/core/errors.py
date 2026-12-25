@@ -99,7 +99,7 @@ class CmsApplyEntitlementError(PayGlueError):
 class PlanLimitExceededError(PayGlueError):
     def __init__(self, resource: str, limit: int) -> None:
         super().__init__(
-            f"This installation can run up to {limit} {resource}."
+            f"This installation can run {limit} {resource.removesuffix('s') if limit == 1 else resource}."
         )
         self.resource = resource
         self.limit = limit

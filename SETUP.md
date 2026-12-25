@@ -194,16 +194,16 @@ link in the mail, or you set the first one on the server with the command above.
 
 ## Publications
 
-An installation starts as the Community edition: up to three publications, free,
-with every feature. The limit counts publications, nothing inside them:
+An installation starts as the Community edition: one publication, free, with
+every feature. The limit counts publications, nothing inside them:
 products, members, team and deliveries are not limited. An installation that
 already has more keeps all of them running, it only cannot add another one.
 
-More publications need a licence, Growth for up to 20 or Agency without a limit.
+More publications need a licence, Growth for up to 5 or Agency without a limit.
 It is the same software, so there is nothing to reinstall. **Editions** in the
 dashboard has the offers, and the account that set up the installation can buy
 one or enter a key there. An installation at `localhost` counts as a local one
-and stays at three. If your server is reached under such an address, set
+and stays at one. If your server is reached under such an address, set
 `INSTALLATION_MODE=server`.
 
 ### What leaves your server
@@ -220,7 +220,7 @@ and stays at three. If your server is reached under such an address, set
   release history, behind the logo.
 
 When a licence ends, nothing is switched off. Every publication keeps running,
-you only cannot add one beyond the free three until it is renewed.
+you only cannot add another one until it is renewed.
 
 ---
 

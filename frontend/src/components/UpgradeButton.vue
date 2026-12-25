@@ -27,8 +27,8 @@ const usage = computed(() => {
   const publications = state.value?.publications
   if (!publications) return ''
   return publications.used > publications.free
-    ? `${publications.used} publications, ${publications.free} are free`
-    : `${publications.used} of ${publications.free} free publications`
+    ? `${publications.used} publications, ${publications.free} free`
+    : `${publications.used} of ${publications.free} free ${publications.free === 1 ? 'publication' : 'publications'}`
 })
 </script>
 

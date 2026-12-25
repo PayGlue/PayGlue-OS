@@ -34,7 +34,7 @@ const licence = computed(() => state.value?.licence ?? null)
 const active = computed(() => licence.value?.active === true)
 const ended = computed(() => (licence.value && !licence.value.active ? licence.value : null))
 const used = computed(() => state.value?.publications.used ?? 0)
-const free = computed(() => state.value?.publications.free ?? 3)
+const free = computed(() => state.value?.publications.free ?? 1)
 const publications = (n: number) => `${n} ${n === 1 ? 'publication' : 'publications'}`
 
 const lead = computed(() => {
@@ -44,9 +44,9 @@ const lead = computed(() => {
   }
   if (used.value > free.value) return `${publications(used.value)} running. Community covers ${free.value}.`
   if (route.query.add && used.value === free.value) {
-    return `You use ${used.value} of ${free.value} free publications. Pick an edition to add another one.`
+    return `Community covers ${publications(free.value)}. Pick an edition to add another one.`
   }
-  return `${used.value} of ${free.value} free publications in use.`
+  return `${used.value} of ${free.value} free ${free.value === 1 ? 'publication' : 'publications'} in use.`
 })
 
 // ---- Buying ---------------------------------------------------------------
@@ -243,11 +243,11 @@ onUnmounted(() => {
           <div class="mt-2 space-y-2 text-sm text-slate-600 dark:text-slate-300">
             <p>
               Nothing has stopped: {{ used === 1 ? 'your publication keeps' : `all ${used} publications keep` }} running. We won't switch anything off.
-              You just can't add a new one beyond the free {{ free }} until a licence is active again.
+              You just can't add a new one until a licence is active again.
             </p>
             <p v-if="ended.reason !== 'released'">
               If PayGlue OS is part of how your business grows, please renew. Licences pay for its development, and they keep
-              PayGlue OS free for everyone running up to {{ free }} publications.
+              PayGlue OS free for everyone running {{ publications(free) }}.
             </p>
             <p v-else-if="state.can_manage">Enter the key again below to use it here.</p>
           </div>
@@ -306,13 +306,13 @@ onUnmounted(() => {
           <div class="flex items-center justify-between gap-3">
             <div>
               <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">Community</h2>
-              <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">0 €, up to {{ free }} publications</p>
+              <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">0 €, {{ publications(free) }}</p>
             </div>
             <StatusPill v-if="!ended" tone="accent">Current edition</StatusPill>
           </div>
 
           <div v-if="state.local" class="mt-5 border-t border-slate-200 pt-4 text-sm dark:border-slate-800">
-            <p class="font-medium text-slate-900 dark:text-slate-100">A local installation runs up to {{ free }} publications.</p>
+            <p class="font-medium text-slate-900 dark:text-slate-100">A local installation runs {{ publications(free) }}.</p>
             <p class="mt-1 text-slate-500 dark:text-slate-400">It is meant for trying PayGlue out and for development. To run more, install PayGlue on a server.</p>
           </div>
 
@@ -393,7 +393,7 @@ onUnmounted(() => {
           </form>
           <form v-if="usedElsewhere" novalidate class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100" @submit.prevent="submitKey(true)">
             <p role="alert" class="font-semibold">This licence is used by another installation. Move it here?</p>
-            <p class="mt-1">The publications of the other installation keep running. It just cannot add new ones beyond the free {{ free }}.</p>
+            <p class="mt-1">The publications of the other installation keep running. It just cannot add new ones without a licence.</p>
             <label for="buyer-email" class="mt-4 block font-semibold">Email address of the purchase</label>
             <p id="buyer-email-hint" class="mt-1">The one your receipt was sent to. The key alone is not enough to move a licence.</p>
             <input

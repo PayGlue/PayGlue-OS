@@ -166,7 +166,7 @@ class _LicenceAPIView(_InstallationAPIView):
             return _not_yours()
         if runs_locally():
             return Response(
-                {"detail": "A local installation runs up to 3 publications."},
+                {"detail": "A local installation runs 1 publication."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return None

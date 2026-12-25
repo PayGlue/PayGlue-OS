@@ -22,11 +22,11 @@ vi.mock('../../components/AppShell.vue', () => ({ default: { template: '<div><sl
 
 import { ApiHttpError, claimLicence, enterLicenceKey, getInstallation, openBillingPortal, removeLicence, startLicenceCheckout } from '../../lib/api'
 
-const installation = (more: Partial<InstallationState> = {}, used = 3, limit: number | null = 3): InstallationState => ({
+const installation = (more: Partial<InstallationState> = {}, used = 1, limit: number | null = 1): InstallationState => ({
   version: '2.0.0',
   local: false,
   can_manage: true,
-  publications: { used, limit, free: 3 },
+  publications: { used, limit, free: 1 },
   licence: null,
   updates: { enabled: true, due: false, checked_at: null, available: null },
   ...more,
@@ -66,9 +66,9 @@ describe('EditionsView', () => {
     session.activeTenantSlug = 'first'
   })
 
-  it('says why somebody ended up here at the fourth publication', async () => {
+  it('says why somebody ended up here at the second publication', async () => {
     await open(installation(), '/t/first/editions?add=1')
-    expect(screen.getByText('You use 3 of 3 free publications. Pick an edition to add another one.')).toBeInTheDocument()
+    expect(screen.getByText('Community covers 1 publication. Pick an edition to add another one.')).toBeInTheDocument()
     expect(getInstallation).toHaveBeenCalledWith('token', true)
   })
 
@@ -86,13 +86,13 @@ describe('EditionsView', () => {
   })
 
   it('fetches the licence after the purchase and tidies the address', async () => {
-    vi.mocked(claimLicence).mockResolvedValue(installation({ licence: licence() }, 3, 20))
+    vi.mocked(claimLicence).mockResolvedValue(installation({ licence: licence() }, 1, 5))
 
     const router = await open(installation(), '/t/first/editions?checkout_id=ch_1234')
 
     await waitFor(() => expect(screen.getByText('Thank you. Your licence is active.')).toBeInTheDocument())
     expect(claimLicence).toHaveBeenCalledWith('token', 'ch_1234')
-    expect(screen.getByText('3 of 20 publications in use.')).toBeInTheDocument()
+    expect(screen.getByText('1 of 5 publications in use.')).toBeInTheDocument()
     await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/t/first/editions'))
   })
 
@@ -119,7 +119,7 @@ describe('EditionsView', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Move it here' }))
     await waitFor(() => expect(screen.getByText('Not that one.')).toBeInTheDocument())
 
-    vi.mocked(enterLicenceKey).mockResolvedValueOnce(installation({ licence: licence() }, 3, 20))
+    vi.mocked(enterLicenceKey).mockResolvedValueOnce(installation({ licence: licence() }, 1, 5))
     await fireEvent.update(screen.getByLabelText('Email address of the purchase'), 'buyer@example.com')
     await fireEvent.click(screen.getByRole('button', { name: 'Move it here' }))
     expect(enterLicenceKey).toHaveBeenLastCalledWith('token', 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY', 'buyer@example.com')
@@ -128,7 +128,7 @@ describe('EditionsView', () => {
 
   it('removes a licence only after a second click', async () => {
     vi.mocked(removeLicence).mockResolvedValue(installation())
-    await open(installation({ licence: licence() }, 3, 20))
+    await open(installation({ licence: licence() }, 1, 5))
 
     await fireEvent.click(screen.getByRole('button', { name: 'Remove from this installation' }))
     expect(removeLicence).not.toHaveBeenCalled()
@@ -137,29 +137,29 @@ describe('EditionsView', () => {
   })
 
   it('asks for a key only where none is in use', async () => {
-    await open(installation({ licence: licence() }, 3, 20))
+    await open(installation({ licence: licence() }, 1, 5))
     expect(screen.queryByLabelText('Already have a licence?')).toBeNull()
   })
 
   it('shows the new edition to somebody who comes back from billing', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null)
     vi.mocked(openBillingPortal).mockRejectedValue(new Error('offline'))
-    await open(installation({ licence: licence() }, 20, 20))
+    await open(installation({ licence: licence() }, 5, 5))
     window.dispatchEvent(new Event('focus'))
     expect(getInstallation).toHaveBeenCalledTimes(1)
 
     await fireEvent.click(screen.getByRole('button', { name: 'Manage billing' }))
-    vi.mocked(getInstallation).mockResolvedValue(installation({ licence: licence({ plan: 'agency' }) }, 20, null))
+    vi.mocked(getInstallation).mockResolvedValue(installation({ licence: licence({ plan: 'agency' }) }, 5, null))
     window.dispatchEvent(new Event('focus'))
 
-    await waitFor(() => expect(screen.getByText('20 publications in use, no limit.')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('5 publications in use, no limit.')).toBeInTheDocument())
   })
 
   it('leads to another edition with a button of its own', async () => {
     const tab = { opener: window, location: { href: '' }, close: vi.fn() }
     vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
     vi.mocked(openBillingPortal).mockResolvedValue({ url: 'https://creem.test/sub_1' })
-    await open(installation({ licence: licence() }, 3, 20))
+    await open(installation({ licence: licence() }, 1, 5))
 
     await fireEvent.click(screen.getByRole('button', { name: 'Change edition' }))
 
@@ -168,7 +168,7 @@ describe('EditionsView', () => {
   })
 
   it('gives an address for billing questions, with the end of the key and never more', async () => {
-    await open(installation({ licence: licence() }, 3, 20))
+    await open(installation({ licence: licence() }, 1, 5))
     const href = decodeURIComponent(screen.getByRole('link', { name: 'Write to us' }).getAttribute('href')!)
     expect(href).toMatch(/^mailto:team@payglue\.io/)
     expect(href).toContain(`Licence key ending in ${licence().key_end}`)
@@ -183,7 +183,7 @@ describe('EditionsView', () => {
 
   it('offers nothing on a local installation, or to somebody who cannot buy', async () => {
     await open(installation({ local: true }))
-    expect(screen.getByText('A local installation runs up to 3 publications.')).toBeInTheDocument()
+    expect(screen.getByText('A local installation runs 1 publication.')).toBeInTheDocument()
     expect(screen.queryByRole('button')).toBeNull()
   })
 

@@ -2,15 +2,15 @@
 # Licensed under the Business Source License 1.1, see LICENSE.md
 """The licence of this installation.
 
-Up to three publications are free and need no licence. Nothing here contacts
+One publication is free and needs no licence. Nothing here contacts
 anybody then. With a licence, the licence service is asked when the end date is
-reached, before a publication beyond the free three is created and when somebody
+reached, before another publication is created and when somebody
 opens the Editions page. The edition can have changed since, the key stays the
 same then. The service gets the key and the random installation id. Only moving a key from another installation
 also sends the email address it was bought with.
 
 A licence that has ended switches nothing off. Every publication keeps running,
-only new ones beyond the free three have to wait for a renewal. The same goes
+only new ones have to wait for a renewal. The same goes
 for a licence service that cannot be reached: that never ends a licence.
 """
 import json
@@ -28,9 +28,9 @@ from payglue_backend.webhooks.credentials import FernetCipher
 
 logger = logging.getLogger(__name__)
 
-FREE_PUBLICATION_LIMIT = 3
+FREE_PUBLICATION_LIMIT = 1
 # Publications per plan, None for any number.
-PLANS: dict[str, int | None] = {"growth": 20, "agency": None}
+PLANS: dict[str, int | None] = {"growth": 5, "agency": None}
 BILLING_PERIODS = ("monthly", "yearly")
 
 # How long a licence counts after its end date while the licence service cannot

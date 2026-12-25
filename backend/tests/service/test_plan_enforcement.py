@@ -74,7 +74,7 @@ def test_an_installation_over_the_limit_keeps_working(monkeypatch: pytest.Monkey
     assert len(listed) == FREE_PUBLICATION_LIMIT + 2
 
     saved = Client().post(
-        "/t/paper-4/api/v1/paywalls",
+        f"/t/paper-{FREE_PUBLICATION_LIMIT + 1}/api/v1/paywalls",
         data={"name": "Paywall"},
         content_type="application/json",
         **headers,

@@ -106,26 +106,27 @@ def _past_its_end(days: float) -> None:
 
 
 def test_the_free_plan_never_contacts_the_licence_service(service, admin) -> None:
-    for number in range(3):
-        assert _add(f"paper-{number}", admin).status_code == 201
-    assert _add("one-too-many", admin).status_code == 402
+    assert _add("paper", admin).status_code == 201
+    refused = _add("one-too-many", admin)
+    assert refused.status_code == 402
+    assert "can run 1 publication." in refused.content.decode()
     state = _get(admin)
 
-    assert state["publications"] == {"used": 3, "limit": 3, "free": 3}
+    assert state["publications"] == {"used": 1, "limit": 1, "free": 1}
     assert state["licence"] is None
     assert service.calls == []
 
 
 def test_a_key_makes_room_for_more(service, admin) -> None:
-    _publications(3)
+    _publications(1)
 
     state = _post("", {"key": f" {KEY.lower()} "}, admin).json()
 
-    assert state["publications"]["limit"] == 20
+    assert state["publications"]["limit"] == 5
     assert state["licence"]["active"] is True
     assert service.asked("activate")[0]["key"] == KEY
     service.answers["validate"] = {"status": "active", "expires_at": _grant()["expires_at"]}
-    assert _add("the-fourth", admin).status_code == 201
+    assert _add("the-second", admin).status_code == 201
 
 
 def test_agency_has_no_limit(service, admin) -> None:
@@ -288,7 +289,7 @@ def test_an_ended_licence_switches_nothing_off(service, admin, reason) -> None:
 
 def test_an_unreachable_service_does_not_end_a_licence(service, admin) -> None:
     _post("", {"key": KEY}, admin)
-    _publications(5)
+    _publications(4)
     service.answers["validate"] = licence.LicenceServiceUnavailable()
 
     _past_its_end(29)
@@ -316,7 +317,7 @@ def test_removing_the_key_frees_it(service, admin) -> None:
     state = Client().delete("/api/v1/installation/licence", **admin).json()
 
     assert state["licence"] is None
-    assert state["publications"]["limit"] == 3
+    assert state["publications"]["limit"] == 1
     assert Installation.load().licence_key_enc == ""
     assert service.asked("deactivate") == [{"key": KEY, "instance_id": "inst-ABCDE"}]
 
@@ -337,7 +338,7 @@ def test_billing_opens_the_sign_in_for_a_key_entered_by_hand(service, admin) -> 
 
 def test_another_edition_keeps_the_key(service, admin) -> None:
     _post("", {"key": KEY}, admin)
-    _publications(20)
+    _publications(5)
     assert _add("one-more", admin).status_code == 402
     Installation.objects.update(licence_checked_at=timezone.now() - timedelta(minutes=1))
 
@@ -361,7 +362,7 @@ def test_looking_twice_asks_once(service, admin) -> None:
 
 def test_a_late_renewal_counts_as_soon_as_somebody_looks(service, admin) -> None:
     _post("", {"key": KEY}, admin)
-    _publications(3)
+    _publications(1)
     _past_its_end(20)
     service.answers["validate"] = {"status": "expired", "expires_at": None}
     assert _get(admin)["licence"]["active"] is False
@@ -370,4 +371,4 @@ def test_a_late_renewal_counts_as_soon_as_somebody_looks(service, admin) -> None
     Installation.objects.update(licence_checked_at=timezone.now() - timedelta(minutes=2))
     assert _get(admin)["licence"]["active"] is False
     asked = Client().get("/api/v1/installation?check=1", **admin).json()
-    assert asked["publications"]["limit"] == 20
+    assert asked["publications"]["limit"] == 5

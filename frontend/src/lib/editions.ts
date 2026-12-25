@@ -5,7 +5,7 @@ import type { PlanKey } from '../types/api'
 
 /** What the editions cost, excluding VAT. The checkout has the final word. */
 export const EDITIONS: Record<PlanKey, { name: string; covers: string; monthly: string; yearly: string }> = {
-  growth: { name: 'Growth', covers: 'Up to 20 publications', monthly: '19 €', yearly: '190 €' },
+  growth: { name: 'Growth', covers: 'Up to 5 publications', monthly: '19 €', yearly: '190 €' },
   agency: { name: 'Agency', covers: 'Unlimited publications', monthly: '39 €', yearly: '390 €' },
 }
 

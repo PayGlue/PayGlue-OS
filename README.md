@@ -70,7 +70,7 @@ Customer pays  →  Provider sends signed webhook  →  PayGlue verifies signatu
 
 ## 🚀 Quickstart (self-hosting)
 
-Self-hosting is free for up to three publications per installation. You need Docker, a running Ghost instance, an account with at least one payment provider, and about one coffee's worth of time. **No external account is required to sign in**: the installation keeps its own accounts.
+Self-hosting is free for one publication per installation. You need Docker, a running Ghost instance, an account with at least one payment provider, and about one coffee's worth of time. **No external account is required to sign in**: the installation keeps its own accounts.
 
 ```bash
 git clone https://github.com/PayGlue/PayGlue-OS.git
@@ -156,4 +156,4 @@ Somewhere in this source code hides a small thank-you for people who actually re
 
 ## 📄 License
 
-Business Source License 1.1, converting to Apache 2.0 four years after each version's release. Self-hosting is free for up to three publications per installation. Offering PayGlue as a managed service to others requires a commercial license. Details: [LICENSE.md](LICENSE.md)
+Business Source License 1.1, converting to Apache 2.0 four years after each version's release. Self-hosting is free for one publication per installation. Offering PayGlue as a managed service to others requires a commercial license. Details: [LICENSE.md](LICENSE.md)

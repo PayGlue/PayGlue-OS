@@ -66,7 +66,7 @@ def send() -> bool:
     if licence_ended:
         body += (
             "\n\nYour licence has ended. Every publication keeps running, you only cannot add "
-            "one beyond the free three. " + app_url("/editions")
+            "another one. " + app_url("/editions")
         )
     body += "\n\nYou can change or turn off this mail under Settings, System.\n\n" + _SIGN_OFF
     if waiting:

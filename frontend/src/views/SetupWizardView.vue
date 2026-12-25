@@ -165,7 +165,7 @@ const summary = computed(() => {
     ['Publication', publication.value
       ? `${publication.value.name}, ${ghostConnected.value ? 'connected to Ghost' : 'not connected to Ghost yet'}`
       : 'None yet'],
-    ['Edition', 'Community, up to 3 publications'],
+    ['Edition', 'Community, 1 publication'],
   ]
 })
 const next = computed(() => {
@@ -277,8 +277,8 @@ const leave = (to: string | Record<string, string>) => router.replace(to)
           >
             <p class="mb-1 font-semibold">A word on the licence</p>
             <p>
-              PayGlue is source-available under the Business Source License 1.1 and free for up to 3
-              publications. You may run it for your own purposes, including commercially inside your
+              PayGlue is source-available under the Business Source License 1.1 and free for one
+              publication. You may run it for your own purposes, including commercially inside your
               own business. You may not offer it to other people as a hosted or managed service.
               That needs a commercial licence.
             </p>
