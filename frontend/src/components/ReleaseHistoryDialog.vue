@@ -67,7 +67,7 @@ const plainText = (parts: Inline[]): string =>
 const explanation = computed(() =>
   installation.state?.updates.enabled === false
     ? 'Automatic check is off. Use the button, or look at the releases on GitHub.'
-    : 'Checked once a day when the dashboard opens.',
+    : 'Checks at most once a day, when you open the dashboard.',
 )
 
 watch(open, async (isOpen) => {
