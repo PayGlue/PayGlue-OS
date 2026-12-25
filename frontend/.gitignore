@@ -28,3 +28,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Compiler output next to the sources. Vite would load it instead of the .ts file.
+src/**/*.js
