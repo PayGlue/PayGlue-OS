@@ -32,15 +32,11 @@ Each webhook URL contains a secret token:
 /t/{tenant}/webhooks/{provider}/{token}/
 ```
 
-This token is injected by the Cloudflare Worker proxy and is never exposed in the public-facing webhook URL that tenants register with their payment provider. It prevents direct access to the Django backend from actors who bypass the proxy.
+Every publication has its own token, shown in the dashboard as part of the webhook address (`/webhooks/{provider}?tenant={tenant}&key={token}`, which leads to the same place). A request with the wrong token is answered with 404 and nothing is stored.
 
 **`WEBHOOK_ALLOW_GLOBAL_ENDPOINT_TOKEN`**
 
-In single-operator deployments (the default), one global token is shared across all tenants. This is intentional: the Cloudflare Worker is shared infrastructure and holds a single `WEBHOOK_ENDPOINT_TOKEN`. This setting enables that token to authenticate webhooks for any tenant.
-
-This is **by design** for single-operator setups. The endpoint token is not the primary security mechanism — it is a proxy authentication layer. The real payload integrity guarantee is provided by Layer 2.
-
-For multi-operator deployments, set `WEBHOOK_ALLOW_GLOBAL_ENDPOINT_TOKEN=0` and configure per-tenant tokens via `WEBHOOK_ENDPOINT_TOKENS`.
+Older versions used one shared token for all publications. With this setting on, `WEBHOOK_ENDPOINT_TOKEN` is still accepted next to the publication's own token, for webhook addresses that were set up back then. A new installation can turn it off.
 
 **Layer 2 — Provider HMAC signature verification**
 
@@ -72,6 +68,5 @@ Accounts live in the installation's own database. Passwords are hashed by Django
 
 | Decision | Reason |
 |---|---|
-| Global webhook endpoint token in single-operator mode | Cloudflare Worker shared infrastructure; provider HMAC is the primary integrity guarantee |
-| Webhook URLs contain a secret token segment | Prevents unauthenticated access to the Django backend if the Cloudflare proxy is bypassed |
+| Webhook addresses contain a token | Tells publications apart and keeps strangers out before the signature is checked |
 | `DJANGO_DEBUG` must be `0` in production | Debug mode exposes internal stack traces; always set to `0` in deployed environments |

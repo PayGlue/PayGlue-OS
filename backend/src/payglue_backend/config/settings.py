@@ -97,6 +97,8 @@ MIDDLEWARE = [
     # here. It applies to every response the backend returns, including the
     # HTML the embed endpoints serve.
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Before the tenant is resolved, because it puts the tenant in the path.
+    "payglue_backend.http.webhook_address.WebhookAddressMiddleware",
     "payglue_backend.http.tenant.TenantPathMiddleware",
 ]
 
