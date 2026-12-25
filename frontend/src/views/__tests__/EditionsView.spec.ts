@@ -139,7 +139,6 @@ describe('EditionsView', () => {
   it('asks for a key only where none is in use', async () => {
     await open(installation({ licence: licence() }, 3, 20))
     expect(screen.queryByLabelText('Already have a licence?')).toBeNull()
-    expect(screen.getByText(/Your key stays the same when you change the edition/)).toBeInTheDocument()
   })
 
   it('shows the new edition to somebody who comes back from billing', async () => {
@@ -154,6 +153,18 @@ describe('EditionsView', () => {
     window.dispatchEvent(new Event('focus'))
 
     await waitFor(() => expect(screen.getByText('20 publications in use, no limit.')).toBeInTheDocument())
+  })
+
+  it('leads to another edition with a button of its own', async () => {
+    const tab = { opener: window, location: { href: '' }, close: vi.fn() }
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    vi.mocked(openBillingPortal).mockResolvedValue({ url: 'https://creem.test/sub_1' })
+    await open(installation({ licence: licence() }, 3, 20))
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Change edition' }))
+
+    await waitFor(() => expect(tab.location.href).toBe('https://creem.test/sub_1'))
+    expect(screen.getByText(/your key stays the same/)).toBeInTheDocument()
   })
 
   it('gives an address for billing questions, with the end of the key and never more', async () => {

@@ -277,6 +277,7 @@ onUnmounted(() => {
             </p>
             <div class="mt-4 flex flex-wrap gap-2">
               <UiButton v-if="!installation.isFull" variant="primary" to="/tenant/create">Add publication</UiButton>
+              <UiButton @click="openBilling">Change edition</UiButton>
               <UiButton @click="openBilling">Manage billing</UiButton>
               <UiButton v-if="!confirmRemove" variant="ghost" @click="confirmRemove = true">Remove from this installation</UiButton>
             </div>
@@ -289,7 +290,13 @@ onUnmounted(() => {
                 <UiButton size="sm" @click="confirmRemove = false">Keep it</UiButton>
               </div>
             </div>
-            <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Under Manage billing you change your edition or card, download invoices or cancel. Your key stays the same when you change the edition.</p>
+            <div class="mt-3 space-y-2 text-xs text-slate-500 dark:text-slate-400">
+              <p>
+                Both open your subscription at Creem, our payment provider. For another edition choose "Change plan" there. It applies
+                right away, and your key stays the same. Creem charges or refunds the difference for the rest of the paid period at once. Between monthly and yearly a new period starts.
+              </p>
+              <p>Under Manage billing you change your card, download invoices or cancel. If Creem asks you to sign in, use the email address from your receipt and open the subscription.</p>
+            </div>
             <p v-if="licenceError" role="alert" class="mt-3 text-sm text-rose-600 dark:text-rose-400">{{ licenceError }}</p>
           </template>
         </UiCard>
