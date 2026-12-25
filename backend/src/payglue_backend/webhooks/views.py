@@ -27,7 +27,12 @@ from payglue_backend.authn.rbac import (
     TenantReadOwnerAdminWrite,
     resolve_tenant_membership,
 )
-from payglue_backend.core.errors import MissingCredentialsError, PlanLimitExceededError
+from payglue_backend.core.errors import (
+    GhostAddressNotAllowedError,
+    MissingCredentialsError,
+    PlanLimitExceededError,
+)
+from payglue_backend.core.ghost_http import check_ghost_host, ghost_opener
 from payglue_backend.core.models import TenantContext
 from payglue_backend.http.throttling import DynamicScopedRateThrottle
 from payglue_backend.tenants.audit import write_public_audit_event
@@ -830,6 +835,10 @@ class TenantIntegrationHealthView(APIView):
             ok = bool(raw_result.get("ok"))
             code = str(raw_result.get("code", "unknown"))
             message = str(raw_result.get("message", ""))
+        except GhostAddressNotAllowedError as exc:
+            ok = False
+            code = "address_not_allowed"
+            message = str(exc)
         except MissingCredentialsError as exc:
             ok = False
             code = "missing_credentials"
@@ -936,20 +945,11 @@ def _public_root_url(url: str) -> str:
     Checked for the configured site URL and again for every redirect target,
     so a redirect cannot lead the check onto a private address.
     """
-    import ipaddress
-
     parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https"):
-        raise _UnsafeSiteURL("Ghost site URL must use http or https.")
-    hostname = (parsed.hostname or "").lower()
     try:
-        addr = ipaddress.ip_address(hostname)
-    except ValueError:
-        if hostname in ("", "localhost", "localhost.localdomain") or hostname.endswith((".internal", ".local")):
-            raise _UnsafeSiteURL("Ghost site URL must point to a public host.") from None
-    else:
-        if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved:
-            raise _UnsafeSiteURL("Ghost site URL resolves to a private address.")
+        check_ghost_host(parsed.hostname if parsed.scheme in ("http", "https") else None)
+    except GhostAddressNotAllowedError as exc:
+        raise _UnsafeSiteURL(str(exc)) from None
     return _root_of(url)
 
 
@@ -966,17 +966,15 @@ def _fetch_site_root(site_url: str) -> tuple[str, str]:
     import urllib.request
     from urllib.parse import urljoin
 
-    class _NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, req, fp, code, msg, headers, newurl):
-            return None
-
-    opener = urllib.request.build_opener(_NoRedirect)
+    opener = ghost_opener(follow_redirects=False)
     url = _public_root_url(site_url)
     for _ in range(_MAX_SITE_REDIRECTS + 1):
         req = urllib.request.Request(url, headers={"User-Agent": "PayGlue-ScriptCheck/1.0"})
         try:
             with opener.open(req, timeout=8) as resp:
                 return url, resp.read().decode("utf-8", errors="replace")
+        except GhostAddressNotAllowedError as exc:
+            raise _UnsafeSiteURL(str(exc)) from None
         except urllib.error.HTTPError as e:
             location = e.headers.get("Location") if e.headers else None
             if e.code in (301, 302, 303, 307, 308) and location:

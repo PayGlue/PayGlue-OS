@@ -47,6 +47,8 @@ services:
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_JWKS_URL: ${SUPABASE_JWKS_URL:-}
       CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-bWFzdGVya2V5Zm9ybG9jYWxkZXZlbG9wbWVudG9ubHk=}
+      # The Ghost from this file. Every other private address is refused.
+      GHOST_PRIVATE_HOSTS: ${GHOST_PRIVATE_HOSTS:-ghost}
       HOME: /tmp
     volumes:
       - ./backend:/app
@@ -96,6 +98,8 @@ services:
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_JWKS_URL: ${SUPABASE_JWKS_URL:-}
       CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-bWFzdGVya2V5Zm9ybG9jYWxkZXZlbG9wbWVudG9ubHk=}
+      # The Ghost from this file. Every other private address is refused.
+      GHOST_PRIVATE_HOSTS: ${GHOST_PRIVATE_HOSTS:-ghost}
       HOME: /tmp
     depends_on:
       postgres:

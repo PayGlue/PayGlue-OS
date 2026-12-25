@@ -373,6 +373,33 @@ def test_health_check_raises_for_missing_required_credentials() -> None:
         adapter.health_check(_ctx())
 
 
+@pytest.mark.parametrize(
+    ("address", "named"),
+    [
+        ("http://127.0.0.1:2368", "127.0.0.1"),
+        ("http://192.168.1.20", "192.168.1.20"),
+        ("http://localhost:2368", "localhost"),
+        ("https://ghost.internal", "ghost.internal"),
+        ("ftp://ghost.test", "not a web address"),
+    ],
+)
+def test_a_refused_address_says_so_and_is_never_called(address: str, named: str) -> None:
+    class Credentials:
+        def get_credentials(self, tenant_ctx: TenantContext, provider_key: str) -> dict[str, str]:
+            del tenant_ctx, provider_key
+            return {"api_base_url": address, "admin_api_key": "abc:0123"}
+
+    client = StubHttpClient()
+    adapter = GhostCmsAdapter(http_client=client, credential_provider=Credentials())
+
+    with pytest.raises(MissingCredentialsError) as refused:
+        adapter.health_check(_ctx())
+
+    assert named in str(refused.value)
+    assert "Missing credentials" not in str(refused.value)
+    assert client.get_calls == []
+
+
 # --- paywall_check: who the gate lets through (PG-229) ---
 #
 # Ghost knows three member states: free, paid, comped. All three plus the
