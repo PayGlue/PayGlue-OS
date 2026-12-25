@@ -38,7 +38,7 @@ def _environment(settings):
     settings.INSTALLATION_MODE = ""
     settings.INTERNAL_ADMIN_EMAIL = ""
     settings.RESEND_API_KEY = ""
-    settings.DEFAULT_FROM_EMAIL = "PayGlue <noreply@localhost>"
+    settings.DEFAULT_FROM_EMAIL = "PayGlue OS <noreply@localhost>"
     settings.EMAIL_REDIRECT_TO = ""
 
 
@@ -184,7 +184,7 @@ class TestTheSavedValuesCount:
     def test_without_anything_saved_the_environment_sends(self) -> None:
         _first_account()
         _send_branded("Hello", "Hi", ["a@example.com"])
-        assert django_mail.outbox[0].from_email == "PayGlue <noreply@localhost>"
+        assert django_mail.outbox[0].from_email == "PayGlue OS <noreply@localhost>"
 
     def test_the_staging_redirect_also_holds_for_smtp(self, smtp, settings) -> None:
         settings.EMAIL_REDIRECT_TO = "staging@example.com"
@@ -342,7 +342,7 @@ class TestTheSummary:
         assert digest.send() is True
         [sent] = django_mail.outbox
         assert sent.to == ["ops@example.com"]
-        assert sent.subject == "PayGlue: 1 delivery needs you"
+        assert sent.subject == "PayGlue OS: 1 delivery needs you"
         assert "notes: 1 delivered, 1 waiting for you" in sent.body
         assert "https://pay.example.com/t/notes/events" in sent.body
 
@@ -370,7 +370,7 @@ class TestTheSummary:
 
         monkeypatch.setattr(digest.licence, "refresh", _ended)
         assert digest.send() is True
-        assert django_mail.outbox[0].subject == "PayGlue: your licence has ended"
+        assert django_mail.outbox[0].subject == "PayGlue OS: your licence has ended"
         assert digest.send() is False
 
 

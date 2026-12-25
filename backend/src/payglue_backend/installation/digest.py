@@ -61,7 +61,7 @@ def send() -> bool:
             line += f" [Open the event log]({link})" if link else ""
         lines.append(line)
 
-    body = "Hi,\n\nthe last 24 hours on your PayGlue installation:\n\n"
+    body = "Hi,\n\nthe last 24 hours on your PayGlue OS installation:\n\n"
     body += "\n".join(lines) if lines else "No purchases or changes came in."
     if licence_ended:
         body += (
@@ -70,10 +70,10 @@ def send() -> bool:
         )
     body += "\n\nYou can change or turn off this mail under Settings, System.\n\n" + _SIGN_OFF
     if waiting:
-        subject = "PayGlue: 1 delivery needs you" if waiting == 1 else f"PayGlue: {waiting} deliveries need you"
+        subject = "PayGlue OS: 1 delivery needs you" if waiting == 1 else f"PayGlue OS: {waiting} deliveries need you"
     elif licence_ended:
-        subject = "PayGlue: your licence has ended"
+        subject = "PayGlue OS: your licence has ended"
     else:
-        subject = "PayGlue: everything was delivered"
+        subject = "PayGlue OS: everything was delivered"
     _send_branded(subject, body, [recipient])
     return True

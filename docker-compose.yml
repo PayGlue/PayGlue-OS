@@ -30,7 +30,7 @@ x-backend: &backend
     INSTALLATION_MODE: ${INSTALLATION_MODE:-}
     EMAIL_BACKEND: ${EMAIL_BACKEND:-payglue_backend.core.email_backend.ResendAPIEmailBackend}
     RESEND_API_KEY: ${RESEND_API_KEY:-}
-    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue <noreply@localhost>}
+    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue OS <noreply@localhost>}
     INTERNAL_ADMIN_EMAIL: ${INTERNAL_ADMIN_EMAIL:-}
     # Ghost sites in the same private network, by exact host name.
     GHOST_PRIVATE_HOSTS: ${GHOST_PRIVATE_HOSTS:-}

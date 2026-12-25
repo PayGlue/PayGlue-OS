@@ -68,7 +68,7 @@ onMounted(async () => {
       <p v-else-if="!state" class="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
 
       <template v-else>
-        <UiCard title="Address" description="PayGlue uses it for the links in its emails.">
+        <UiCard title="Address" description="PayGlue OS uses it for the links in its emails.">
           <PlaceForm :initial="state.place.mode ? { mode: state.place.mode, address: state.place.address } : null" :errors="errorsOf('place')" @save="save('place', $event)">
             <div class="flex items-center gap-3">
               <UiButton type="submit" variant="primary" :disabled="saving !== null">{{ saving === 'place' ? 'Saving…' : 'Save address' }}</UiButton>
@@ -77,7 +77,7 @@ onMounted(async () => {
           </PlaceForm>
         </UiCard>
 
-        <UiCard title="Email" description="For password resets, invitations and notices. Your readers never get email from PayGlue, Ghost sends theirs.">
+        <UiCard title="Email" description="For password resets, invitations and notices. Your readers never get email from PayGlue OS, Ghost sends theirs.">
           <MailForm :key="mailVersion" :state="state" :errors="errorsOf('mail')" @save="save('mail', $event)">
             <div class="flex items-center gap-3">
               <UiButton type="submit" variant="primary" :disabled="saving !== null">{{ saving === 'mail' ? 'Saving…' : 'Save email settings' }}</UiButton>

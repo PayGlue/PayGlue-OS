@@ -54,7 +54,7 @@ const TEXT = 'mt-1 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-sl
           <div class="min-w-0 flex-1 basis-72">
             <h1 :class="HEADING">Find an answer</h1>
             <p :class="TEXT">
-              The documentation covers running PayGlue yourself: setup, settings, editions and updates, plus a guide for every payment provider.
+              The documentation covers running PayGlue OS yourself: setup, settings, editions and updates, plus a guide for every payment provider.
               <template v-if="contactEmail">
                 Questions about this installation go to
                 <a class="font-medium text-indigo-600 underline underline-offset-2 dark:text-indigo-400" :href="`mailto:${contactEmail}`">{{ contactEmail }}</a>.

@@ -298,7 +298,7 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
         <p class="text-xs font-semibold uppercase tracking-widest text-indigo-500 dark:text-indigo-400">Step 2 of 3</p>
         <h1 class="mt-2 text-xl font-bold text-slate-900 dark:text-slate-100">Connect your Ghost blog</h1>
         <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          PayGlue needs API access to sync memberships. Follow these steps in your Ghost admin.
+          PayGlue OS needs API access to sync memberships. Follow these steps in your Ghost admin.
         </p>
 
         <div class="mt-6 space-y-4">
@@ -389,7 +389,7 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
             <div v-if="provider.key === 'stripe'" class="rounded-xl border border-blue-100 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 px-4 py-3">
               <p class="text-xs font-medium text-blue-800 dark:text-blue-200">Stripe not required</p>
               <p class="mt-0.5 text-xs text-blue-700 dark:text-blue-300">
-                PayGlue works without Stripe. If your Ghost blog is not connected to Stripe, it works in coexistence with your existing memberships.
+                PayGlue OS works without Stripe. If your Ghost blog is not connected to Stripe, it works in coexistence with your existing memberships.
               </p>
             </div>
 

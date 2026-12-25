@@ -45,7 +45,7 @@ _EMAIL_SHELL = """\
             </td>
             <td style="vertical-align:middle;">
               <span style="font-size:18px;font-weight:800;letter-spacing:-0.3px;">
-                <span style="color:#818cf8;">Pay</span><span style="color:#ffffff;">Glue</span>
+                <span style="color:#818cf8;">Pay</span><span style="color:#ffffff;">Glue</span><span style="color:#94a3b8;font-weight:600;"> OS</span>
               </span>
             </td>
           </tr></table>
@@ -116,13 +116,13 @@ def _send_branded(
 
 # The closing every customer-facing email ends with. Kept in one place so the
 # texts below can't drift apart.
-_SIGN_OFF = "__\nCheers,\nPayGlue - Team"
+_SIGN_OFF = "__\nCheers,\nPayGlue OS"
 
 
 def send_test_mail(recipient: str, using: mail.MailSettings) -> None:
     _send_branded(
-        "Mail from PayGlue works",
-        "Hi,\n\nthis is the test mail you asked for. PayGlue can send invitations, "
+        "Mail from PayGlue OS works",
+        "Hi,\n\nthis is the test mail you asked for. PayGlue OS can send invitations, "
         "password links and notices.\n\n" + _SIGN_OFF,
         [recipient],
         using=using,
@@ -164,7 +164,7 @@ def _send_templated(
     return sent_all
 
 
-_GHOST_ALERT_SUBJECT = "PayGlue: Your Ghost connection is failing"
+_GHOST_ALERT_SUBJECT = "PayGlue OS: Your Ghost connection is failing"
 _GHOST_ALERT_BODY = (
     "Hi,\n\n"
     "Access delivery to your Ghost site ($tenant) is failing. $count purchase "
@@ -172,7 +172,7 @@ _GHOST_ALERT_BODY = (
     "unlocked in Ghost yet.\n\n"
     "Most common causes: your Ghost Admin API key was rotated or has expired, or "
     "your Ghost site is temporarily unreachable.\n\n"
-    "Please check your Ghost connection in PayGlue:\n"
+    "Please check your Ghost connection in PayGlue OS:\n"
     "$url\n\n"
     "There you can update the credentials and run the health check. Once the "
     "connection works again, open the event log and use Replay on the failed "
@@ -181,18 +181,18 @@ _GHOST_ALERT_BODY = (
 )
 
 
-_OWNER_TRANSFER_SUBJECT = "PayGlue: Ownership transfer requested for $tenant"
+_OWNER_TRANSFER_SUBJECT = "PayGlue OS: Ownership transfer requested for $tenant"
 _OWNER_TRANSFER_BODY = (
     "Hi,\n\n"
     "Someone requested to transfer ownership of your publication $tenant to "
     "$new_owner.\n\n"
     "For security, the transfer only takes effect once you confirm it yourself. "
-    "Please log in to PayGlue and confirm or reject it under Team:\n$url\n\n"
+    "Please log in to PayGlue OS and confirm or reject it under Team:\n$url\n\n"
     "If this wasn't you, reject the transfer and check who has access to your "
     "account. After you confirm, you stay on the team as an admin.\n\n" + _SIGN_OFF
 )
 
-_OWNER_PROPOSED_SUBJECT = "PayGlue: You've been proposed as the owner of $tenant"
+_OWNER_PROPOSED_SUBJECT = "PayGlue OS: You've been proposed as the owner of $tenant"
 _OWNER_PROPOSED_BODY = (
     "Hi,\n\n"
     "You've been proposed as the new owner of the publication $tenant.\n\n"
@@ -202,7 +202,7 @@ _OWNER_PROPOSED_BODY = (
     "You can follow the status here:\n$url\n\n" + _SIGN_OFF
 )
 
-_OWNER_CONFIRMED_SUBJECT = "PayGlue: $new_owner is now the owner of $tenant"
+_OWNER_CONFIRMED_SUBJECT = "PayGlue OS: $new_owner is now the owner of $tenant"
 _OWNER_CONFIRMED_BODY = (
     "Hi,\n\n"
     "The ownership transfer for $tenant is complete. $new_owner is now the owner.\n\n"
@@ -211,7 +211,7 @@ _OWNER_CONFIRMED_BODY = (
     "If you weren't expecting this change, talk to $new_owner right away.\n\n" + _SIGN_OFF
 )
 
-_OWNER_REJECTED_SUBJECT = "PayGlue: The ownership transfer for $tenant was called off"
+_OWNER_REJECTED_SUBJECT = "PayGlue OS: The ownership transfer for $tenant was called off"
 _OWNER_REJECTED_BODY = (
     "Hi,\n\n"
     "The requested ownership transfer of $tenant to $new_owner will not go ahead. "
@@ -297,14 +297,14 @@ def send_owner_transfer_rejected_email(
     )
 
 
-_PROVIDER_ALERT_SUBJECT = "PayGlue: $provider webhooks for $tenant are being rejected"
+_PROVIDER_ALERT_SUBJECT = "PayGlue OS: $provider webhooks for $tenant are being rejected"
 _PROVIDER_ALERT_BODY = (
     "Hi,\n\n"
-    "$provider is sending purchase events for $tenant, but PayGlue cannot verify "
+    "$provider is sending purchase events for $tenant, but PayGlue OS cannot verify "
     "them. $count event(s) since $since were rejected, and those buyers have not "
     "been unlocked in Ghost yet.\n\n"
     "The usual cause is a webhook secret that does not match: the secret saved in "
-    "PayGlue is not the one $provider uses for this endpoint. Please compare both "
+    "PayGlue OS is not the one $provider uses for this endpoint. Please compare both "
     "here:\n"
     "$url\n\n"
     "The failed events stay in your event log and can be replayed once the "
@@ -386,7 +386,7 @@ def send_delivery_escalation_notice(*, tenant_slug: str, owner_email: str, state
     provider = provider_display_name(state.get("provider") or "")
     kind = state.get("kind") or "ghost"
     cause = (
-        "PayGlue could not write to their Ghost site"
+        "PayGlue OS could not write to their Ghost site"
         if kind == "ghost"
         else f"{provider} webhooks could not be verified"
     )
@@ -421,10 +421,10 @@ def send_delivery_escalation_notice(*, tenant_slug: str, owner_email: str, state
         logger.exception("Failed to send delivery escalation notice for %s", tenant_slug)
         return False
 
-_MEMBER_REMOVED_SUBJECT = "You were removed from $tenant on PayGlue"
+_MEMBER_REMOVED_SUBJECT = "You were removed from $tenant on PayGlue OS"
 _MEMBER_REMOVED_BODY = (
     "Hi,\n\n"
-    "$actor removed your access to the publication \"$tenant\" on PayGlue.\n\n"
+    "$actor removed your access to the publication \"$tenant\" on PayGlue OS.\n\n"
     "You can no longer see its connections, paywalls or events. Any other "
     "publications you belong to are unaffected.\n\n"
     "If you did not expect this, contact whoever runs that publication. We "
@@ -435,7 +435,7 @@ _MEMBER_REMOVED_BODY = (
 _MEMBER_REMOVED_NOTICE_SUBJECT = "$member was removed from $tenant"
 _MEMBER_REMOVED_NOTICE_BODY = (
     "Hi,\n\n"
-    "$actor removed $member ($role) from the publication \"$tenant\" on PayGlue.\n\n"
+    "$actor removed $member ($role) from the publication \"$tenant\" on PayGlue OS.\n\n"
     "You are getting this because you are responsible for that publication. "
     "If this was not expected, review your team now:\n\n"
     "$url\n\n"
@@ -497,16 +497,16 @@ def send_team_member_removed_emails(
     return to_removed and to_notice
 
 
-_ACCOUNT_DELETED_SUBJECT = "Your PayGlue account has been deleted"
+_ACCOUNT_DELETED_SUBJECT = "Your PayGlue OS account has been deleted"
 _ACCOUNT_DELETED_BODY = (
     "Hi,\n\n"
-    "Your PayGlue account has been deleted. This is your confirmation.\n\n"
+    "Your PayGlue OS account has been deleted. This is your confirmation.\n\n"
     "It has already happened, not scheduled: your profile, the publications "
     "you solely owned, their connections, paywalls, buy buttons, pricing "
     "tables, product mappings, stored provider credentials and webhook history "
     "were removed when you confirmed, along with your sign-in account.\n\n"
     "Your Ghost site is untouched. Member access lives in your own Ghost "
-    "instance, not in PayGlue, so nobody loses access because you closed this "
+    "instance, not in PayGlue OS, so nobody loses access because you closed this "
     "account.\n\n"
     f"{_SIGN_OFF}"
 )

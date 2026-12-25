@@ -241,7 +241,7 @@ EMAIL_REDIRECT_TO = os.environ.get("EMAIL_REDIRECT_TO", "")
 # and puts somebody else's address in front of its customers.
 # Prefer a real inbox over a no-reply one. The onboarding copy asks people to
 # hit reply, and a no-reply sender quietly contradicts that.
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "PayGlue <noreply@localhost>")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "PayGlue OS <noreply@localhost>")
 # Sender for pure system notices, where a reply has no human meaning. Falls back
 # to the address above rather than carrying a second literal, so configuring one
 # address is already correct here too.

@@ -36,7 +36,7 @@ const parsed = computed(() => {
 })
 const hint = computed(() => {
   if (!parsed.value) return 'With https:// in front and nothing after the domain.'
-  if (parsed.value.origin === origin) return 'You are opening PayGlue at this address right now, so it works.'
+  if (parsed.value.origin === origin) return 'You are opening PayGlue OS at this address right now, so it works.'
   return 'Make sure this address leads to this installation. Otherwise the links in emails do not work.'
 })
 const needsHttps = computed(() => mode.value === 'server' && parsed.value?.protocol === 'http:')
@@ -55,7 +55,7 @@ const id = useId()
   <form novalidate class="space-y-5" @submit.prevent="submit">
     <RadioChoice
       v-model="mode"
-      legend="Where PayGlue runs"
+      legend="Where PayGlue OS runs"
       hide-legend
       :options="[
         { value: 'local', label: 'On this computer, to try it out', text: 'Payment providers can only reach it through a tunnel, for example Cloudflare Tunnel.' },

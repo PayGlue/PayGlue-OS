@@ -214,7 +214,7 @@ class Digistore24PaymentAdapter:
                 "code": "read_only_key",
                 "message": (
                     "Digistore24 API key is valid but read-only. Create a key with full access "
-                    "so PayGlue can set up the IPN connection."
+                    "so the IPN connection can be set up."
                 ),
             }
         label = f" ({user_name})" if user_name else ""

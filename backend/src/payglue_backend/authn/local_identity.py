@@ -271,7 +271,7 @@ def invite_user(email: str, *, invited_by: str, tenant_slug: str) -> UserProfile
         profile = create_user(email, secrets.token_urlsafe(32))
         days = settings.PASSWORD_RESET_TIMEOUT // 86400
         body = (
-            f"Hi,\n\n{invited_by} invited you to the publication \"{tenant_slug}\" on PayGlue.\n\n"
+            f"Hi,\n\n{invited_by} invited you to the publication \"{tenant_slug}\" on PayGlue OS.\n\n"
             f"Set a password to get in:\n{password_link(profile)}\n\n"
             f"The link works once and for {days} days. After that, use \"Forgot password\" on the "
             "sign-in page to get a new one.\n\n" + _SIGN_OFF

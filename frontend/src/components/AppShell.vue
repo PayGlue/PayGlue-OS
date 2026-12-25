@@ -120,7 +120,7 @@ const pageTitles: Record<string, { title: string; description: string }> = {
   'connection-dodo': { title: 'Dodo Payments', description: 'Connect Dodo Payments webhooks for automatic member sync.' },
   'connection-digistore24': { title: 'Digistore24', description: 'Connect Digistore24 for automatic member sync.' },
   'connection-patreon': { title: 'Patreon', description: 'Connect Patreon so active pledges grant Ghost access automatically.' },
-  events: { title: 'Webhook Events', description: 'Every purchase PayGlue received, newest first.' },
+  events: { title: 'Webhook Events', description: 'Every purchase PayGlue OS received, newest first.' },
   mappings: { title: 'Product Mapping', description: 'Overview of all configured product-to-Ghost action mappings.' },
   team: { title: 'Team', description: 'Who can work on this publication.' },
   organization: { title: 'Publication', description: 'Manage your publication identifier and danger zone.' },
@@ -865,7 +865,7 @@ watch(
 
         <main class="min-w-0 flex-1 overflow-x-clip p-4 sm:p-6">
           <div v-if="justLinkedProvider" class="mb-4 flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            <span>Your {{ justLinkedProviderLabel }} account has been linked to your existing PayGlue account.</span>
+            <span>Your {{ justLinkedProviderLabel }} account has been linked to your existing PayGlue OS account.</span>
             <button type="button" class="shrink-0 text-emerald-600 hover:text-emerald-900" @click="justLinkedProvider = null">
               <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />

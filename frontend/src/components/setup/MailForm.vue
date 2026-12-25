@@ -109,7 +109,7 @@ const id = useId()
       Mail is already set up in the .env file of this installation. Pick a service here if you want to replace it.
     </FormMessage>
     <FormMessage v-else-if="service === 'log'" tone="plain">
-      Emails are written to the log and not sent. That is fine for trying PayGlue out, but nobody can reset a password or be invited by email.
+      Emails are written to the log and not sent. That is fine for trying PayGlue OS out, but nobody can reset a password or be invited by email.
     </FormMessage>
 
     <template v-else>
@@ -148,7 +148,7 @@ const id = useId()
       </FormField>
 
       <FormField label="Sender" :input-id="`${id}-sender`" :error="shown.sender" hint="The address the emails come from. A name in front is optional.">
-        <input :id="`${id}-sender`" v-model="sender" autocomplete="off" spellcheck="false" placeholder="PayGlue <payglue@your-domain.com>" class="pg-input" />
+        <input :id="`${id}-sender`" v-model="sender" autocomplete="off" spellcheck="false" placeholder="PayGlue OS <payglue@your-domain.com>" class="pg-input" />
       </FormField>
 
       <UiButton :disabled="testing" @click="test">{{ testing ? 'Sending…' : 'Send a test email' }}</UiButton>

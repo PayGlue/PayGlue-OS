@@ -313,7 +313,7 @@ onUnmounted(() => {
 
           <div v-if="state.local" class="mt-5 border-t border-slate-200 pt-4 text-sm dark:border-slate-800">
             <p class="font-medium text-slate-900 dark:text-slate-100">A local installation runs {{ publications(free) }}.</p>
-            <p class="mt-1 text-slate-500 dark:text-slate-400">It is meant for trying PayGlue out and for development. To run more, install PayGlue on a server.</p>
+            <p class="mt-1 text-slate-500 dark:text-slate-400">It is meant for trying PayGlue OS out and for development. To run more, install PayGlue OS on a server.</p>
           </div>
 
           <p v-else-if="!state.can_manage" class="mt-5 border-t border-slate-200 pt-4 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">

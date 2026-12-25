@@ -54,13 +54,13 @@ def _send_code_email(profile: UserProfile, code: str, purpose: str) -> None:
 
     action = dict(StepUpChallenge.Purpose.choices).get(purpose, purpose)
     _send_branded(
-        f"Your PayGlue confirmation code: {code}",
+        f"Your PayGlue OS confirmation code: {code}",
         (
             f"Someone asked to confirm this action on your account: {action}.\n\n"
             f"Your confirmation code is {code}. It expires in 10 minutes.\n\n"
             "If this was not you, do not enter the code. Your account is unchanged, "
             "but you should change your password in Preferences.\n\n"
-            "__\nCheers,\nPayGlue - Team"
+            "__\nCheers,\nPayGlue OS"
         ),
         [profile.email],
     )

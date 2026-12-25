@@ -23,6 +23,7 @@ import { CONNECTION_PROVIDERS, WEBHOOK_URL_HINT, type ProviderKey } from '../lib
 import { isPlanLimitError, planKeyFromError } from '../lib/planUpgrade'
 import { useSessionStore } from '../stores/session'
 import type { IntegrationConfig, IntegrationCredentialWriteResult, IntegrationHealthStatus } from '../types/api'
+import { PRODUCT } from '../lib/product'
 
 // The provider this detail view renders. Supplied via the route's `props`.
 const props = defineProps<{ provider: ProviderKey }>()
@@ -507,7 +508,7 @@ watch(() => props.provider, () => {
         <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm dark:border-slate-700 dark:bg-slate-800/50">
           <p class="font-medium text-slate-800 dark:text-slate-100">What happens</p>
           <ul class="mt-2 list-inside list-disc space-y-1 text-slate-600 dark:text-slate-300">
-            <li>The saved keys for {{ meta.name }} are deleted from PayGlue. This cannot be undone.</li>
+            <li>The saved keys for {{ meta.name }} are deleted from {{ PRODUCT }}. This cannot be undone.</li>
             <li>Webhooks from {{ meta.name }} are rejected until you connect again.</li>
             <li>Members already in Ghost keep their access.</li>
             <li v-if="affectedMappings">

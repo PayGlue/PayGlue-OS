@@ -8,6 +8,7 @@ import { PageHeader, UiCard, UiButton, FormField, ProviderLogo } from '../compon
 import { ApiHttpError, getGhostStripeStatus, getIntegrationConfig, runIntegrationHealthCheck, setIntegrationCredentials, updateIntegrationConfig } from '../lib/api'
 import { useSessionStore } from '../stores/session'
 import type { IntegrationConfig, IntegrationHealthStatus } from '../types/api'
+import { PRODUCT } from '../lib/product'
 
 const DOCS_URL = 'https://docs.payglue.io/hc/ghost/connect'
 
@@ -283,7 +284,7 @@ onMounted(load)
         <template #header>
           <div class="min-w-0">
             <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Stripe in Ghost</h2>
-            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">PayGlue checks your Ghost blog for a Stripe connection. This determines how members are created after a purchase.</p>
+            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ PRODUCT }} checks your Ghost blog for a Stripe connection. This determines how members are created after a purchase.</p>
           </div>
         </template>
         <template #actions>
@@ -322,7 +323,7 @@ onMounted(load)
               </div>
               <div class="flex gap-2 text-xs text-slate-600 dark:text-slate-300">
                 <span class="shrink-0 font-semibold text-slate-400 dark:text-slate-500">3.</span>
-                <span>Once connected, come back here and refresh. PayGlue will automatically detect the connection.</span>
+                <span>Once connected, come back here and refresh. {{ PRODUCT }} will automatically detect the connection.</span>
               </div>
             </div>
           </div>

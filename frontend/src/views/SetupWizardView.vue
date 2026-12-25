@@ -29,11 +29,11 @@ import type { MailPayload, NoticesPayload, PlacePayload, SystemState } from '../
 
 const STEPS = 5
 const HEADINGS: Record<number, { title: string; lead: string }> = {
-  1: { title: 'Where does this run?', lead: 'PayGlue uses the address for the links in its emails.' },
+  1: { title: 'Where does this run?', lead: 'PayGlue OS uses the address for the links in its emails.' },
   2: { title: 'Your account', lead: 'The first account is the administrator. Anyone else joins later by invitation only.' },
   3: {
-    title: 'How should PayGlue send email?',
-    lead: 'For password resets, invitations and the notices in the next step. Your readers never get email from PayGlue, Ghost sends theirs.',
+    title: 'How should PayGlue OS send email?',
+    lead: 'For password resets, invitations and the notices in the next step. Your readers never get email from PayGlue OS, Ghost sends theirs.',
   },
   4: {
     title: 'Who hears about problems?',
@@ -215,7 +215,7 @@ const leave = (to: string | Record<string, string>) => router.replace(to)
             Welcome to PayGlue OS
           </h1>
           <p class="mb-6 max-w-prose text-sm text-slate-500 dark:text-slate-400">
-            Five short steps, then PayGlue is ready. Everything except your account can be changed later under Settings, System.
+            Five short steps, then PayGlue OS is ready. Everything except your account can be changed later under Settings, System.
           </p>
 
           <!-- Signed by name on purpose. PG-239 took personal attribution out
@@ -277,7 +277,7 @@ const leave = (to: string | Record<string, string>) => router.replace(to)
           >
             <p class="mb-1 font-semibold">A word on the licence</p>
             <p>
-              PayGlue is source-available under the Business Source License 1.1 and free for one
+              PayGlue OS is source-available under the Business Source License 1.1 and free for one
               publication. You may run it for your own purposes, including commercially inside your
               own business. You may not offer it to other people as a hosted or managed service.
               That needs a commercial licence.
@@ -287,7 +287,7 @@ const leave = (to: string | Record<string, string>) => router.replace(to)
 
         <!-- Done -->
         <template v-else-if="step > STEPS">
-          <h1 ref="heading" tabindex="-1" class="mb-2 text-2xl font-bold text-slate-900 outline-none dark:text-slate-100">PayGlue is ready</h1>
+          <h1 ref="heading" tabindex="-1" class="mb-2 text-2xl font-bold text-slate-900 outline-none dark:text-slate-100">PayGlue OS is ready</h1>
           <p class="mb-6 max-w-prose text-sm text-slate-500 dark:text-slate-400">
             {{ ghostConnected
               ? 'Next, connect the payment provider you sell with and make a test purchase.'

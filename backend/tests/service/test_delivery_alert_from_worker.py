@@ -107,7 +107,7 @@ def test_signature_failure_mails_the_provider_template_at_once(monkeypatch) -> N
     assert len(mail.outbox) == 1
     sent = mail.outbox[0]
     assert sent.to == ["owner@example.com"]
-    assert sent.subject == "PayGlue: Creem webhooks for acme are being rejected"
+    assert sent.subject == "PayGlue OS: Creem webhooks for acme are being rejected"
     assert "1 event(s) since" in sent.body
     assert "https://dashboard.example.com/t/acme/connection/creem" in sent.body
     assert _alert().state == "failing"
@@ -129,7 +129,7 @@ def test_ghost_failure_mails_the_ghost_template_when_retries_are_exhausted(
     assert event.status == _S.DEAD_LETTER
     assert len(mail.outbox) == 1
     sent = mail.outbox[0]
-    assert sent.subject == "PayGlue: Your Ghost connection is failing"
+    assert sent.subject == "PayGlue OS: Your Ghost connection is failing"
     assert "https://dashboard.example.com/t/acme/connection/ghost" in sent.body
     assert "Replay" in sent.body
     assert _alert().kind == "ghost"
@@ -218,7 +218,7 @@ def test_a_publication_without_a_ghost_connection_is_told_too(monkeypatch) -> No
     )
 
     assert len(mail.outbox) == 1
-    assert mail.outbox[0].subject == "PayGlue: Your Ghost connection is failing"
+    assert mail.outbox[0].subject == "PayGlue OS: Your Ghost connection is failing"
     assert _alert().state == "failing"
 
 
@@ -253,7 +253,7 @@ def test_missing_provider_credentials_that_run_into_the_dead_letter_mail_the_own
     assert event.status == _S.DEAD_LETTER
     assert len(mail.outbox) == 1
     sent = mail.outbox[0]
-    assert sent.subject == "PayGlue: Patreon webhooks for acme are being rejected"
+    assert sent.subject == "PayGlue OS: Patreon webhooks for acme are being rejected"
     assert "https://dashboard.example.com/t/acme/connection/patreon" in sent.body
     assert _alert().state == "failing"
     assert _alert().kind == "provider"

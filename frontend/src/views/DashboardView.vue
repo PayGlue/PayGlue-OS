@@ -304,7 +304,7 @@ const featureConnections = computed(() => {
 const nextStep = computed(() => {
   const slug = session.activeTenantSlug
   if (!cmsEnabled.value) {
-    return { text: 'Connect your Ghost site, so PayGlue can grant access there.', action: 'Connect Ghost', to: `/t/${slug}/connection/ghost` }
+    return { text: 'Connect your Ghost site, so PayGlue OS can grant access there.', action: 'Connect Ghost', to: `/t/${slug}/connection/ghost` }
   }
   if (!paymentEnabled.value) {
     return { text: 'Connect the payment provider you sell through.', action: 'Connect a provider', to: `/t/${slug}/connections` }
@@ -403,7 +403,7 @@ onMounted(async () => {
             {{ needsYouCount === 0 ? (retryingCount > 0 ? 'Nothing needs you yet' : pill.text) : needsYouCount === 1 ? 'Delivery needs you' : 'Deliveries need you' }}
           </p>
           <p class="mt-0.5 text-xs" :class="needsYouCount > 0 ? 'text-rose-700 dark:text-rose-300' : retryingCount > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'">
-            {{ needsYouCount > 0 ? needsYouNote : retryingCount > 0 ? `${retryingCount} retrying, PayGlue tries again` : deliveredCount > 0 ? 'Nothing to retry' : 'Problems show up here' }}
+            {{ needsYouCount > 0 ? needsYouNote : retryingCount > 0 ? `${retryingCount} retrying, PayGlue OS tries again` : deliveredCount > 0 ? 'Nothing to retry' : 'Problems show up here' }}
           </p>
         </RouterLink>
       </section>
@@ -493,7 +493,7 @@ onMounted(async () => {
           <div class="flex items-center justify-between px-5 pt-4">
             <div>
               <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Recent activity</h2>
-              <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">What PayGlue just did for your members</p>
+              <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">What PayGlue OS just did for your members</p>
             </div>
             <RouterLink :to="`/t/${session.activeTenantSlug}/events`" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">View events</RouterLink>
           </div>

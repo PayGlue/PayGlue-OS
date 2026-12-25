@@ -1,4 +1,4 @@
-# For working on PayGlue itself: source code mounted, servers that reload, debug
+# For working on PayGlue OS itself: source code mounted, servers that reload, debug
 # output, well known passwords. Never put this on a server, docker-compose.yml is
 # for that.
 #
@@ -53,7 +53,7 @@ services:
       # Outgoing mail. What is saved in the dashboard wins over these.
       EMAIL_BACKEND: ${EMAIL_BACKEND:-payglue_backend.core.email_backend.ResendAPIEmailBackend}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
-      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue <noreply@localhost>}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue OS <noreply@localhost>}
       INTERNAL_ADMIN_EMAIL: ${INTERNAL_ADMIN_EMAIL:-}
       # The Ghost from this file. Every other private address is refused.
       GHOST_PRIVATE_HOSTS: ${GHOST_PRIVATE_HOSTS:-ghost}
@@ -109,7 +109,7 @@ services:
       # Outgoing mail. What is saved in the dashboard wins over these.
       EMAIL_BACKEND: ${EMAIL_BACKEND:-payglue_backend.core.email_backend.ResendAPIEmailBackend}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
-      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue <noreply@localhost>}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue OS <noreply@localhost>}
       INTERNAL_ADMIN_EMAIL: ${INTERNAL_ADMIN_EMAIL:-}
       # The Ghost from this file. Every other private address is refused.
       GHOST_PRIVATE_HOSTS: ${GHOST_PRIVATE_HOSTS:-ghost}

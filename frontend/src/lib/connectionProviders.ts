@@ -10,6 +10,7 @@
 // Stripe is a read-only status view (no credential form).
 
 import { PROVIDER_BRAND } from './providers'
+import { PRODUCT } from './product'
 
 export type ProviderKey =
   | 'polar'
@@ -127,7 +128,7 @@ export const CONNECTION_PROVIDERS: Record<ProviderKey, ConnectionProvider> = {
         events: ['BILLING.SUBSCRIPTION.ACTIVATED', 'BILLING.SUBSCRIPTION.CANCELLED', 'BILLING.SUBSCRIPTION.EXPIRED', 'BILLING.SUBSCRIPTION.SUSPENDED', 'BILLING.SUBSCRIPTION.UPDATED'],
       },
       { title: 'Copy the Webhook ID', bodyHtml: 'After saving the webhook, PayPal shows a <strong>Webhook ID</strong>. Copy it and paste it into the field on the left.' },
-      { title: 'Save in PayGlue', bodyHtml: 'Enter Client ID, Client Secret, and Webhook ID into the fields on the left, then click <strong>Save credentials</strong>.' },
+      { title: `Save in ${PRODUCT}`, bodyHtml: 'Enter Client ID, Client Secret, and Webhook ID into the fields on the left, then click <strong>Save credentials</strong>.' },
     ],
   },
 
@@ -138,7 +139,7 @@ export const CONNECTION_PROVIDERS: Record<ProviderKey, ConnectionProvider> = {
     docsUrl: 'https://docs.payglue.io/setup/gumroad',
     notConnectedMsg: 'Not connected. Application Secret and Access Token are required',
     registersWebhooks: true,
-    webhookUrlHint: 'PayGlue registers this URL with Gumroad every time you click Save. You do not need to paste it into Gumroad.',
+    webhookUrlHint: `${PRODUCT} registers this URL with Gumroad every time you click Save. You do not need to paste it into Gumroad.`,
     fields: [
       { key: 'application_id', label: 'Application ID', placeholder: 'Your Gumroad Application ID' },
       { key: 'application_secret', label: 'Application Secret', placeholder: 'Your Gumroad Application Secret', hint: 'Also used to verify that incoming webhooks really come from Gumroad.' },
@@ -147,8 +148,8 @@ export const CONNECTION_PROVIDERS: Record<ProviderKey, ConnectionProvider> = {
     steps: [
       { title: 'Create your own application', bodyHtml: 'In your Gumroad account, go to <strong>Settings → Advanced → Applications</strong> and click <strong>Create Application</strong>. This runs entirely in your own account, so Gumroad does not need to review or approve it.' },
       { title: 'Copy Application ID and Secret', bodyHtml: 'After creating the application, copy its <strong>Application ID</strong> and <strong>Application Secret</strong> into the fields on the left.' },
-      { title: 'Generate an access token', bodyHtml: 'Next to your new application, generate an access token for your own account and paste it into <strong>Access Token</strong> on the left. PayGlue uses this to read sale data.' },
-      { title: 'Save in PayGlue', bodyHtml: 'Enter Application ID, Application Secret, and Access Token into the fields on the left, then click <strong>Save credentials</strong>. PayGlue registers the <code>sale</code>, <code>cancellation</code>, and <code>subscription_ended</code> webhook events with Gumroad for you automatically, so no extra setup in Gumroad is needed.' },
+      { title: 'Generate an access token', bodyHtml: `Next to your new application, generate an access token for your own account and paste it into <strong>Access Token</strong> on the left. ${PRODUCT} uses this to read sale data.` },
+      { title: `Save in ${PRODUCT}`, bodyHtml: `Enter Application ID, Application Secret, and Access Token into the fields on the left, then click <strong>Save credentials</strong>. ${PRODUCT} registers the <code>sale</code>, <code>cancellation</code>, and <code>subscription_ended</code> webhook events with Gumroad for you automatically, so no extra setup in Gumroad is needed.` },
     ],
   },
 
@@ -172,7 +173,7 @@ export const CONNECTION_PROVIDERS: Record<ProviderKey, ConnectionProvider> = {
         events: ['transaction.completed', 'subscription.activated', 'subscription.resumed', 'subscription.canceled', 'subscription.paused', 'subscription.past_due'],
       },
       { title: 'Copy the secret key', bodyHtml: 'After saving the destination, open it and copy its <strong>secret key</strong> into the field on the left.' },
-      { title: 'Save in PayGlue', bodyHtml: 'Enter the API Key and Webhook Secret into the fields on the left, then click <strong>Save credentials</strong>.' },
+      { title: `Save in ${PRODUCT}`, bodyHtml: 'Enter the API Key and Webhook Secret into the fields on the left, then click <strong>Save credentials</strong>.' },
     ],
   },
 
@@ -206,7 +207,7 @@ export const CONNECTION_PROVIDERS: Record<ProviderKey, ConnectionProvider> = {
       { title: 'Create an API key', bodyHtml: 'In Creem, go to <strong>Developers → API Keys</strong> and create a new key.' },
       { title: 'Add a webhook endpoint', bodyHtml: 'Go to <strong>Developers → Webhooks</strong>, click <strong>Add endpoint</strong>, paste the Webhook URL above, and select checkout and subscription events.' },
       { title: 'Copy the signing secret', bodyHtml: 'After saving the endpoint, copy its <strong>signing secret</strong> into the field on the left.' },
-      { title: 'Save in PayGlue', bodyHtml: 'Enter the API Key and Webhook Secret into the fields on the left, then click <strong>Save credentials</strong>. Test-mode keys work automatically, no extra toggle needed.' },
+      { title: `Save in ${PRODUCT}`, bodyHtml: 'Enter the API Key and Webhook Secret into the fields on the left, then click <strong>Save credentials</strong>. Test-mode keys work automatically, no extra toggle needed.' },
     ],
   },
 
@@ -224,7 +225,7 @@ export const CONNECTION_PROVIDERS: Record<ProviderKey, ConnectionProvider> = {
       { title: 'Create an API key', bodyHtml: 'In Dodo Payments, go to <strong>Developer → API Keys</strong> and create a new key.' },
       { title: 'Add a webhook endpoint', bodyHtml: 'Go to <strong>Developer → Webhooks</strong>, click <strong>Add endpoint</strong>, paste the Webhook URL above, and select <strong>payment.succeeded</strong>, <strong>subscription.active</strong>, <strong>subscription.renewed</strong>, <strong>subscription.cancelled</strong> and <strong>subscription.expired</strong>.' },
       { title: 'Copy the signing secret', bodyHtml: 'Open the endpoint and copy the <strong>signing secret</strong> from its Overview tab into the field on the left.' },
-      { title: 'Save in PayGlue', bodyHtml: 'Enter the API Key and Webhook Secret into the fields on the left, then click <strong>Save credentials</strong>. Test-mode keys work automatically, no extra toggle needed.' },
+      { title: `Save in ${PRODUCT}`, bodyHtml: 'Enter the API Key and Webhook Secret into the fields on the left, then click <strong>Save credentials</strong>. Test-mode keys work automatically, no extra toggle needed.' },
     ],
   },
 
@@ -236,13 +237,13 @@ export const CONNECTION_PROVIDERS: Record<ProviderKey, ConnectionProvider> = {
     notConnectedMsg: 'Not connected. An API key with full access is required',
     requireOnFirstSave: 'api_key',
     registersWebhooks: true,
-    webhookUrlHint: 'PayGlue sets up this address in Digistore24 as an IPN connection every time you click Save. You do not need to enter it in Digistore24.',
+    webhookUrlHint: `${PRODUCT} sets up this address in Digistore24 as an IPN connection every time you click Save. You do not need to enter it in Digistore24.`,
     fields: [
-      { key: 'api_key', label: 'API Key', placeholder: 'Your Digistore24 API key', detect: 'credential_ref', hint: 'Needs full access, so PayGlue can set up the IPN connection for you.' },
+      { key: 'api_key', label: 'API Key', placeholder: 'Your Digistore24 API key', detect: 'credential_ref', hint: `Needs full access, so ${PRODUCT} can set up the IPN connection for you.` },
     ],
     steps: [
       { title: 'Create an API key', bodyHtml: 'In Digistore24, go to <strong>Settings → Account access → API keys</strong> and click <strong>New API key</strong>. Choose <strong>full access</strong> and leave <strong>Allowed IPs</strong> empty.' },
-      { title: 'Save in PayGlue', bodyHtml: 'Paste the key into the field on the left and click <strong>Save credentials</strong>. PayGlue creates an IPN connection named <strong>PayGlue</strong> in your Digistore24 account, for all products and with its own passphrase. There is nothing to set up in Digistore24.' },
+      { title: `Save in ${PRODUCT}`, bodyHtml: `Paste the key into the field on the left and click <strong>Save credentials</strong>. ${PRODUCT} creates an IPN connection named <strong>PayGlue</strong> in your Digistore24 account, for all products and with its own passphrase. There is nothing to set up in Digistore24.` },
       { title: 'Test it', bodyHtml: 'Map a product to a Ghost tier, then buy it with the payment method <strong>Testpay</strong> while you are logged in to Digistore24 in the same browser window. The member appears in Ghost with a test label.' },
     ],
   },

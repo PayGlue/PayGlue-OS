@@ -146,7 +146,7 @@ describe('SetupWizardView', () => {
     expect(saveSystem).not.toHaveBeenCalled()
     await fillAccount()
     await click('Create account')
-    await heading('How should PayGlue send email?')
+    await heading('How should PayGlue OS send email?')
     expect(bootstrapFirstAccount).toHaveBeenCalledWith('owner@example.com', 'a-long-enough-one', {
       mode: 'server', address: 'https://pay.example.com',
     })
@@ -169,7 +169,7 @@ describe('SetupWizardView', () => {
 
   it('tests the mail settings before they are saved and shows what is wrong at the field', async () => {
     await resumeAt(system())
-    await heading('How should PayGlue send email?')
+    await heading('How should PayGlue OS send email?')
     await type('Server', 'smtp.example.com')
     await type('Port', '465')
     expect(screen.getByLabelText('Encryption')).toHaveValue('tls')
@@ -193,7 +193,7 @@ describe('SetupWizardView', () => {
 
   it('drops the answer about settings that have changed since', async () => {
     await resumeAt(system())
-    await heading('How should PayGlue send email?')
+    await heading('How should PayGlue OS send email?')
     await type('Server', 'smtp.wrong.example')
     let fail = (_: Error) => {}
     vi.mocked(sendTestMail).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
@@ -207,7 +207,7 @@ describe('SetupWizardView', () => {
 
   it('leaves mail alone that is set up in the environment', async () => {
     await resumeAt(system({ mail: { in_environment: true } }))
-    await heading('How should PayGlue send email?')
+    await heading('How should PayGlue OS send email?')
     await click('Continue')
     await heading('Who hears about problems?')
     expect(saveSystem).not.toHaveBeenCalled()
@@ -222,7 +222,7 @@ describe('SetupWizardView', () => {
     await type('Ghost address', 'notes.example.com/ghost/#/settings')
     await type('Admin API key', 'abc:def')
     await click('Connect')
-    await heading('PayGlue is ready')
+    await heading('PayGlue OS is ready')
     expect(createTenant).toHaveBeenCalledWith('token', { slug: 'studio-notes' })
     expect(setIntegrationCredentials).toHaveBeenCalledWith('studio-notes', 'token', 'cms', {
       api_base_url: 'https://notes.example.com', admin_api_key: 'abc:def',
@@ -248,7 +248,7 @@ describe('SetupWizardView', () => {
     expect(createTenant).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Connect Ghost later' })).toBeEnabled())
     await click('Connect Ghost later')
-    await heading('PayGlue is ready')
+    await heading('PayGlue OS is ready')
     expect(screen.getByRole('button', { name: 'Connect Ghost' })).toBeInTheDocument()
   })
 

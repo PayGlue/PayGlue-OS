@@ -378,7 +378,7 @@ router.beforeEach(async (to) => {
   return true
 })
 
-const DEFAULT_TITLE = 'PayGlue | Connect any payment provider to Ghost CMS'
+const DEFAULT_TITLE = 'PayGlue OS | Connect any payment provider to Ghost CMS'
 
 const resolve = (
   value: unknown,
