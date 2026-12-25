@@ -994,9 +994,9 @@ const installationCall = async <T>(
   }
 }
 
-/** `adding` when somebody wants one more publication: a licence that has ended is asked again then. */
-export const getInstallation = (idToken: string, adding = false) =>
-  installationCall<InstallationState>(idToken, 'get', adding ? '?adding=1' : '')
+/** With `check` the licence is asked again: it may have been renewed or changed since. */
+export const getInstallation = (idToken: string, check = false) =>
+  installationCall<InstallationState>(idToken, 'get', check ? '?check=1' : '')
 
 export const setUpdateCheck = (idToken: string, enabled: boolean) =>
   installationCall<InstallationState>(idToken, 'patch', '', { update_check: enabled })

@@ -100,8 +100,6 @@ async function fetchPurchase(checkoutId: string) {
 
 // ---- Key entered by hand ----------------------------------------------------
 const key = ref('')
-// With a licence in use, only somebody who changed the edition has a new key.
-const enteringKey = ref(false)
 const checkingKey = ref(false)
 const keyError = ref('')
 const usedElsewhere = ref(false)
@@ -127,7 +125,6 @@ async function submitKey(move = false) {
     take(await enterLicenceKey(session.idToken!, key.value.trim(), move ? buyerEmail.value.trim() : undefined))
     key.value = ''
     buyerEmail.value = ''
-    enteringKey.value = false
     arrival.value = 'done'
   } catch (error) {
     if (move) moveError.value = messageOf(error)
@@ -143,8 +140,15 @@ const confirmRemove = ref(false)
 const removing = ref(false)
 const licenceError = ref('')
 
+// The edition may be another one when somebody comes back from there.
+let sawBilling = false
+const onFocus = () => {
+  if (sawBilling && session.idToken) void installation.load(session.idToken, true)
+}
+
 async function openBilling() {
   licenceError.value = ''
+  sawBilling = true
   // Opened before the answer is there, or the browser takes it for a pop-up.
   const tab = window.open('', '_blank')
   if (tab) tab.opener = null
@@ -193,7 +197,8 @@ const take = (answer: InstallationState) => { installation.state = answer }
 
 onMounted(async () => {
   window.addEventListener('pageshow', onPageShow)
-  if (session.idToken) await installation.load(session.idToken, !!route.query.add)
+  window.addEventListener('focus', onFocus)
+  if (session.idToken) await installation.load(session.idToken, true)
   loading.value = false
   if (ended.value) {
     plan.value = ended.value.plan
@@ -205,6 +210,7 @@ onMounted(async () => {
 onUnmounted(() => {
   gone = true
   window.removeEventListener('pageshow', onPageShow)
+  window.removeEventListener('focus', onFocus)
 })
 </script>
 
@@ -267,7 +273,7 @@ onUnmounted(() => {
               The key is also in your receipt. The date moves on by itself while your subscription runs. If you cancel or pause it, your licence counts until that day, and your publications keep running after it.
             </p>
             <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              At each renewal and before a new publication we check the key. That check sends only the key and a random installation id.
+              We check the key at each renewal, before a new publication and when you open this page. That check sends only the key and a random installation id.
             </p>
             <div class="mt-4 flex flex-wrap gap-2">
               <UiButton v-if="!installation.isFull" variant="primary" to="/tenant/create">Add publication</UiButton>
@@ -283,9 +289,7 @@ onUnmounted(() => {
                 <UiButton size="sm" @click="confirmRemove = false">Keep it</UiButton>
               </div>
             </div>
-            <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Under Manage billing you change your edition or card, download invoices or cancel. A new edition comes with a new key.
-              <button v-if="!enteringKey" type="button" class="font-medium text-indigo-600 underline underline-offset-2 dark:text-indigo-400" @click="enteringKey = true">Enter a new key</button>
-            </p>
+            <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Under Manage billing you change your edition or card, download invoices or cancel. Your key stays the same when you change the edition.</p>
             <p v-if="licenceError" role="alert" class="mt-3 text-sm text-rose-600 dark:text-rose-400">{{ licenceError }}</p>
           </template>
         </UiCard>
@@ -356,14 +360,13 @@ onUnmounted(() => {
         </UiCard>
 
         <!-- A key by hand -->
-        <UiCard v-if="state.can_manage && !state.local && (!active || enteringKey)">
+        <UiCard v-if="state.can_manage && !state.local && !active">
           <form novalidate @submit.prevent="submitKey()">
             <label for="licence-key" class="block text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {{ active ? 'Your new key' : 'Already have a key?' }}
+              Already have a licence?
             </label>
             <p id="licence-key-hint" class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              <template v-if="active">It is in the receipt for your new edition and replaces the key in use.</template>
-              <template v-else>For example after moving to a new server, or if you did not come back here after paying. The key is in your receipt.</template>
+              Use your key here if you bought it for another installation or moved to a new server. You find it in your receipt.
             </p>
             <div class="mt-3 flex flex-col gap-2 sm:flex-row">
               <input

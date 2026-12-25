@@ -97,16 +97,10 @@ class _InstallationAPIView(APIView):
 
 class InstallationView(_InstallationAPIView):
     def get(self, request: Request) -> Response:
-        """With ?adding=1 somebody wants one more publication than is free. A
-        licence that has ended is asked again then, it may have been renewed."""
+        """With ?check=1 somebody looks at the editions or wants to add a
+        publication. The licence may have been renewed or changed since."""
         installation = Installation.load()
-        adding = request.query_params.get("adding") == "1"
-        licence.refresh(
-            installation,
-            beyond_free=adding
-            and not licence.is_active(installation)
-            and Tenant.objects.count() >= licence.FREE_PUBLICATION_LIMIT,
-        )
+        licence.refresh(installation, looking=request.query_params.get("check") == "1")
         return self.answer(request, installation)
 
     def patch(self, request: Request) -> Response:

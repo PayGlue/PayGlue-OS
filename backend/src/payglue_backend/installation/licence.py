@@ -4,8 +4,9 @@
 
 Up to three publications are free and need no licence. Nothing here contacts
 anybody then. With a licence, the licence service is asked when the end date is
-reached and before a publication beyond the free three is created. It gets the
-key and the random installation id. Only moving a key from another installation
+reached, before a publication beyond the free three is created and when somebody
+opens the Editions page. The edition can have changed since, the key stays the
+same then. The service gets the key and the random installation id. Only moving a key from another installation
 also sends the email address it was bought with.
 
 A licence that has ended switches nothing off. Every publication keeps running,
@@ -40,6 +41,7 @@ GRACE = timedelta(days=30)
 RETRY_AFTER = timedelta(minutes=10)
 RETRY_LATER = timedelta(days=1)
 RETRY_ADDING = timedelta(minutes=1)
+RETRY_LOOKING = timedelta(seconds=10)
 RENEWAL_WINDOW = timedelta(days=3)
 TIMEOUT_SECONDS = 8
 # Only contacted for a licence, never by an installation of the Community edition.
@@ -180,8 +182,7 @@ def enter_key(installation: Installation, key: str, buyer_email: str = "") -> No
 
 
 def _replace(installation: Installation, grant: Grant, checkout_id: str = "") -> None:
-    """Take a new key and free the one used so far, for example after going
-    from Growth to Agency."""
+    """Take a new key and free the one used so far."""
     old_key, old_instance = _stored_key(installation), installation.licence_instance_id
     _store(installation, grant, checkout_id)
     if old_key and old_key != grant.key:
@@ -240,11 +241,14 @@ def key_end(installation: Installation) -> str:
     return _stored_key(installation)[-5:]
 
 
-def refresh(installation: Installation, *, beyond_free: bool = False) -> None:
+def refresh(
+    installation: Installation, *, beyond_free: bool = False, looking: bool = False
+) -> None:
     """Ask whether the licence still counts, if there is a reason to.
 
-    The reasons are an end date that has passed and, with beyond_free, a new
-    publication that needs the licence.
+    The reasons are an end date that has passed, with beyond_free a new
+    publication that needs the licence, and with looking somebody who wants to
+    see where the licence stands, for example after changing the edition.
     """
     if not installation.licence_key_enc:
         return
@@ -259,6 +263,8 @@ def refresh(installation: Installation, *, beyond_free: bool = False) -> None:
     if beyond_free:
         # Always for a licence that counts, now and then for one that ended.
         due, pause = True, RETRY_ADDING if due else timedelta(0)
+    elif looking:
+        due, pause = True, RETRY_LOOKING
     if not due or (asked is not None and now - asked < pause):
         return
 
@@ -282,10 +288,20 @@ def refresh(installation: Installation, *, beyond_free: bool = False) -> None:
         if state not in Installation.LicenceState.values or not state:
             return
         installation.licence_expires_at = _date(answer.get("expires_at"))
+        if answer.get("plan") in PLANS:
+            installation.licence_plan = str(answer["plan"])
+            installation.licence_billing = str(answer.get("billing", ""))
     installation.licence_state = state
     installation.licence_checked_at = now
     installation.save(
-        update_fields=["licence_state", "licence_expires_at", "licence_checked_at", "updated_at"]
+        update_fields=[
+            "licence_state",
+            "licence_plan",
+            "licence_billing",
+            "licence_expires_at",
+            "licence_checked_at",
+            "updated_at",
+        ]
     )
 
 

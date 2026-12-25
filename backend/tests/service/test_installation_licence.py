@@ -335,7 +335,31 @@ def test_billing_opens_the_sign_in_for_a_key_entered_by_hand(service, admin) -> 
     assert service.asked("portal") == []
 
 
-def test_a_late_renewal_counts_as_soon_as_somebody_adds_a_publication(service, admin) -> None:
+def test_another_edition_keeps_the_key(service, admin) -> None:
+    _post("", {"key": KEY}, admin)
+    _publications(20)
+    assert _add("one-more", admin).status_code == 402
+    Installation.objects.update(licence_checked_at=timezone.now() - timedelta(minutes=1))
+
+    service.answers["validate"] = _grant("agency") | {"status": "active", "billing": "yearly"}
+    state = Client().get("/api/v1/installation?check=1", **admin).json()
+
+    assert (state["licence"]["plan"], state["licence"]["billing"]) == ("agency", "yearly")
+    assert state["publications"]["limit"] is None
+    assert state["licence"]["key_end"] == KEY[-5:]
+    assert _add("one-more", admin).status_code == 201
+
+
+def test_looking_twice_asks_once(service, admin) -> None:
+    _post("", {"key": KEY}, admin)
+    Installation.objects.update(licence_checked_at=timezone.now() - timedelta(minutes=1))
+    service.answers["validate"] = _grant() | {"status": "active"}
+    for _ in range(3):
+        Client().get("/api/v1/installation?check=1", **admin)
+    assert len(service.asked("validate")) == 1
+
+
+def test_a_late_renewal_counts_as_soon_as_somebody_looks(service, admin) -> None:
     _post("", {"key": KEY}, admin)
     _publications(3)
     _past_its_end(20)
@@ -345,5 +369,5 @@ def test_a_late_renewal_counts_as_soon_as_somebody_adds_a_publication(service, a
     service.answers["validate"] = {"status": "active", "expires_at": _grant()["expires_at"]}
     Installation.objects.update(licence_checked_at=timezone.now() - timedelta(minutes=2))
     assert _get(admin)["licence"]["active"] is False
-    asked = Client().get("/api/v1/installation?adding=1", **admin).json()
+    asked = Client().get("/api/v1/installation?check=1", **admin).json()
     assert asked["publications"]["limit"] == 20

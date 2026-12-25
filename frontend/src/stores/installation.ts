@@ -23,9 +23,9 @@ export const useInstallationStore = defineStore('installation', () => {
     return !!publications && publications.limit !== null && publications.used >= publications.limit
   })
 
-  const load = async (idToken: string, adding = false) => {
+  const load = async (idToken: string, check = false) => {
     try {
-      state.value = await getInstallation(idToken, adding)
+      state.value = await getInstallation(idToken, check)
     } catch {
       // See above.
     }

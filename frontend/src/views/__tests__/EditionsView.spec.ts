@@ -20,7 +20,7 @@ vi.mock('../../lib/api', async (original) => ({
 }))
 vi.mock('../../components/AppShell.vue', () => ({ default: { template: '<div><slot /></div>' } }))
 
-import { ApiHttpError, claimLicence, enterLicenceKey, getInstallation, removeLicence, startLicenceCheckout } from '../../lib/api'
+import { ApiHttpError, claimLicence, enterLicenceKey, getInstallation, openBillingPortal, removeLicence, startLicenceCheckout } from '../../lib/api'
 
 const installation = (more: Partial<InstallationState> = {}, used = 3, limit: number | null = 3): InstallationState => ({
   version: '2.0.0',
@@ -107,7 +107,7 @@ describe('EditionsView', () => {
     vi.mocked(enterLicenceKey).mockRejectedValueOnce(new ApiHttpError('used', 409, { code: 'in_use' }))
     await open(installation())
 
-    await fireEvent.update(screen.getByLabelText('Already have a key?'), 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY')
+    await fireEvent.update(screen.getByLabelText('Already have a licence?'), 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY')
     await fireEvent.click(screen.getByRole('button', { name: 'Use this key' }))
     await waitFor(() => expect(screen.getByText(/Move it here\?/)).toBeInTheDocument())
 
@@ -136,11 +136,24 @@ describe('EditionsView', () => {
     await waitFor(() => expect(screen.getByText('Current edition')).toBeInTheDocument())
   })
 
-  it('shows the field for a new key only to somebody who changed the edition', async () => {
+  it('asks for a key only where none is in use', async () => {
     await open(installation({ licence: licence() }, 3, 20))
-    expect(screen.queryByLabelText('Your new key')).toBeNull()
-    await fireEvent.click(screen.getByRole('button', { name: 'Enter a new key' }))
-    expect(screen.getByLabelText('Your new key')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Already have a licence?')).toBeNull()
+    expect(screen.getByText(/Your key stays the same when you change the edition/)).toBeInTheDocument()
+  })
+
+  it('shows the new edition to somebody who comes back from billing', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    vi.mocked(openBillingPortal).mockRejectedValue(new Error('offline'))
+    await open(installation({ licence: licence() }, 20, 20))
+    window.dispatchEvent(new Event('focus'))
+    expect(getInstallation).toHaveBeenCalledTimes(1)
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Manage billing' }))
+    vi.mocked(getInstallation).mockResolvedValue(installation({ licence: licence({ plan: 'agency' }) }, 20, null))
+    window.dispatchEvent(new Event('focus'))
+
+    await waitFor(() => expect(screen.getByText('20 publications in use, no limit.')).toBeInTheDocument())
   })
 
   it('gives an address for billing questions, with the end of the key and never more', async () => {
