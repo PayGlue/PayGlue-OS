@@ -91,24 +91,11 @@ const stillNeedsSetup = computed(() => installationNeedsSetup())
             Next you create your account and connect your first publication. That takes a few minutes.
           </p>
 
-          <!-- The licence, as a note rather than a gate. -->
-          <div
-            class="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
-          >
-            <p class="mb-1 font-semibold">A word on the licence</p>
-            <p>
-              PayGlue is source-available under the Business Source License 1.1 and free for up to 3 publications. You may run it
-              for your own purposes, including commercially inside your own business. You may not
-              offer it to other people as a hosted or managed service. That needs a commercial
-              licence.
-            </p>
-          </div>
-
           <!-- Signed by name on purpose. PG-239 took personal attribution out
                of code comments and seeded data, where it had no business being;
                a letter from the person who built the thing is the opposite
                case, and unsigned it would be worth nothing. -->
-          <div class="mt-4 rounded-xl border border-slate-200 bg-white px-4 py-4 text-[13px] leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+          <div class="rounded-xl border border-slate-200 bg-white px-4 py-4 text-[13px] leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
             <p class="mb-2 font-semibold text-slate-900 dark:text-slate-100">A letter from the founder</p>
             <p class="mb-2">
               I run my own Ghost blogs and wanted to take payments through providers other than
@@ -161,6 +148,19 @@ const stillNeedsSetup = computed(() => installationNeedsSetup())
             >
               Continue
             </button>
+          </div>
+
+          <!-- The licence, as a note rather than a gate. -->
+          <div
+            class="mt-10 rounded-xl bg-slate-50 px-4 py-3 text-[13px] text-slate-500 dark:bg-slate-800/50 dark:text-slate-400"
+          >
+            <p class="mb-1 font-semibold">A word on the licence</p>
+            <p>
+              PayGlue is source-available under the Business Source License 1.1 and free for up to 3
+              publications. You may run it for your own purposes, including commercially inside your
+              own business. You may not offer it to other people as a hosted or managed service.
+              That needs a commercial licence.
+            </p>
           </div>
         </template>
 
