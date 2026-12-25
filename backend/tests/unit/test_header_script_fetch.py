@@ -61,7 +61,7 @@ def test_ghost_pro_redirect_to_the_custom_domain_is_followed() -> None:
         "https://acme.ghost.io/": _redirect("https://acme.ghost.io/", "https://www.acme.com/"),
         "https://www.acme.com/": _Page('<script src="https://api.payglue.io/paywall.js" data-org="acme"></script>'),
     })
-    with mock.patch("urllib.request.build_opener", return_value=opener):
+    with mock.patch.object(views, "ghost_opener", return_value=opener):
         url, html = _fetch_site_root("https://acme.ghost.io")
 
     assert url == "https://www.acme.com/"
@@ -71,7 +71,7 @@ def test_ghost_pro_redirect_to_the_custom_domain_is_followed() -> None:
 
 def test_a_site_without_redirect_is_fetched_once() -> None:
     opener, requested = _opener({"https://blog.example.com/": _Page("<html></html>")})
-    with mock.patch("urllib.request.build_opener", return_value=opener):
+    with mock.patch.object(views, "ghost_opener", return_value=opener):
         url, _ = _fetch_site_root("https://blog.example.com/ghost/api/admin/")
 
     assert url == "https://blog.example.com/"
@@ -81,7 +81,7 @@ def test_a_site_without_redirect_is_fetched_once() -> None:
 @pytest.mark.parametrize("target", ["http://127.0.0.1/", "http://10.0.0.5/", "http://localhost/", "http://db.internal/", "file:///etc/passwd"])
 def test_a_redirect_to_a_private_or_odd_target_is_refused(target: str) -> None:
     opener, requested = _opener({"https://acme.ghost.io/": _redirect("https://acme.ghost.io/", target)})
-    with mock.patch("urllib.request.build_opener", return_value=opener), pytest.raises(_UnsafeSiteURL):
+    with mock.patch.object(views, "ghost_opener", return_value=opener), pytest.raises(_UnsafeSiteURL):
         _fetch_site_root("https://acme.ghost.io/")
 
     assert requested == ["https://acme.ghost.io/"]
@@ -92,7 +92,7 @@ def test_a_redirect_loop_gives_up() -> None:
         "https://a.example.com/": _redirect("https://a.example.com/", "https://b.example.com/"),
         "https://b.example.com/": _redirect("https://b.example.com/", "https://a.example.com/"),
     })
-    with mock.patch("urllib.request.build_opener", return_value=opener), pytest.raises(ValueError, match="redirects"):
+    with mock.patch.object(views, "ghost_opener", return_value=opener), pytest.raises(ValueError, match="redirects"):
         _fetch_site_root("https://a.example.com/")
 
     assert len(requested) == views._MAX_SITE_REDIRECTS + 1
@@ -101,13 +101,13 @@ def test_a_redirect_loop_gives_up() -> None:
 def test_an_error_that_is_not_a_redirect_is_passed_on() -> None:
     error = urllib.error.HTTPError("https://acme.ghost.io/", 503, "Unavailable", Message(), io.BytesIO(b""))
     opener, _ = _opener({"https://acme.ghost.io/": error})
-    with mock.patch("urllib.request.build_opener", return_value=opener), pytest.raises(urllib.error.HTTPError):
+    with mock.patch.object(views, "ghost_opener", return_value=opener), pytest.raises(urllib.error.HTTPError):
         _fetch_site_root("https://acme.ghost.io/")
 
 
 def test_a_private_site_url_is_refused_before_any_request() -> None:
     opener, requested = _opener({})
-    with mock.patch("urllib.request.build_opener", return_value=opener), pytest.raises(_UnsafeSiteURL):
+    with mock.patch.object(views, "ghost_opener", return_value=opener), pytest.raises(_UnsafeSiteURL):
         _fetch_site_root("http://192.168.1.10/")
 
     assert requested == []

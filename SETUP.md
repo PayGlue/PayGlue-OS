@@ -128,6 +128,10 @@ For a fully local setup, `docker compose up` brings up PostgreSQL and Redis auto
 
 - A self-hosted Ghost instance (any version)
 - Ghost Admin API key (created in Ghost Admin under Integrations)
+- The web address of that Ghost. PayGlue refuses `localhost` and every name that
+  leads to a private address. If your Ghost runs in the same private network,
+  add its host name to `GHOST_PRIVATE_HOSTS`. The Ghost in `docker-compose.yml`
+  is already in there.
 
 ### Steps
 

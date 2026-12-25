@@ -72,6 +72,22 @@ class MissingCredentialsError(PayGlueError):
         self.missing_fields = missing_fields
 
 
+class GhostAddressNotAllowedError(MissingCredentialsError):
+    """The stored Ghost address is one PayGlue does not call.
+
+    Still a MissingCredentialsError, so everything that treats an unusable
+    connection as "not connected" keeps doing that. Only the reason differs.
+    """
+
+    def __init__(self, host: str) -> None:
+        super().__init__(tenant_slug="", provider_key="ghost", missing_fields=("api_base_url",))
+        self.args = (
+            f"{host} points to a local or private address. PayGlue does not connect to those."
+            if host
+            else "This is not a web address. It has to start with http:// or https://.",
+        )
+
+
 class InvalidWebhookPayloadError(PayGlueError):
     """Webhook payload does not match expected schema."""
 
