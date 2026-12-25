@@ -91,8 +91,7 @@ sh scripts/create-env.sh pay.your-domain.com --https
 Leave out `--https` if you have a reverse proxy already and point it at port 5173. [SETUP.md](SETUP.md#on-a-server) has the details, including updates and backups. **Coming from version 1?** Read [Updating from version 1](SETUP.md#updating-from-version-1) first.
 
 <p align="center">
-  <img src=".github/assets/setup-welcome.png" alt="The first page of the setup, with a letter from the founder" width="49%" align="top" />
-  <img src=".github/assets/setup-first-step.png" alt="Step 1 of 5: on this computer or on a server, and the address of the dashboard" width="49%" align="top" />
+   <img src=".github/assets/setup-first-step.png" alt="Step 1 of 5: on this computer or on a server, and the address of the dashboard" width="49%" align="top" />
 </p>
 
 The setup appears only while the installation has no account. Once one exists, the address shows the normal sign-in page and there is no way back in except by invitation, which is checked on the server rather than in the browser.
