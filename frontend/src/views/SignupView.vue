@@ -408,10 +408,6 @@ const backToEmail = () => {
             Already have an account?
             <RouterLink to="/login" class="font-semibold text-slate-900 hover:underline">Sign in</RouterLink>
           </p>
-          <p class="mt-2 text-center text-sm text-slate-500">
-            No invite code?
-            <a href="https://payglue.io/#pricing" class="font-semibold text-slate-900 hover:underline">Join the waitlist</a>
-          </p>
         </div>
       </section>
 
