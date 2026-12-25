@@ -360,6 +360,9 @@ CELERY_TASK_EAGER_PROPAGATES = (
 )
 
 REST_FRAMEWORK = {
+    # JSON only. The browsable pages need templates this backend does not load,
+    # so opening an API address in a browser ended in a server error.
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_THROTTLE_CLASSES": [
         "payglue_backend.http.throttling.DynamicScopedRateThrottle"
     ],

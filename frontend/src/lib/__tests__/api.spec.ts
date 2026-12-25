@@ -46,6 +46,24 @@ describe('api auth interceptor', () => {
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
+  it('leaves a wrong password on the sign-in page alone', async () => {
+    const handler = vi.fn()
+    setAuthErrorHandler(handler)
+    const rejected = api.interceptors.response.handlers?.[0]?.rejected
+    if (!rejected) throw new Error('Missing response interceptors')
+    const config = { url: '/api/v1/auth/local/token', headers: {} as never } as never
+    const wrongPassword = new AxiosError('Unauthorized', undefined, config, undefined, {
+      status: 401,
+      statusText: 'Unauthorized',
+      config,
+      headers: {},
+      data: {},
+    })
+
+    await expect(rejected(wrongPassword)).rejects.toBeInstanceOf(AxiosError)
+    expect(handler).not.toHaveBeenCalled()
+  })
+
   it('keeps ApiHttpError shape compatibility', () => {
     const error = new ApiHttpError('Bad request', 400)
     expect(error.message).toBe('Bad request')

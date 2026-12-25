@@ -8,11 +8,18 @@ export default defineVitestConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': {
+      '^/(api|health)(/|$)': {
         target: process.env.VITE_DEV_PROXY_TARGET ?? 'http://localhost:8000',
         changeOrigin: true,
       },
-      '/t': {
+      // Only the API and the webhooks below a publication. The dashboard's own
+      // pages start with /t/ as well, and those have to survive a reload.
+      '^/t/[^/]+/(api|webhooks)/': {
+        target: process.env.VITE_DEV_PROXY_TARGET ?? 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      // The scripts a Ghost site embeds.
+      '^/(paywall|button|pricing-table)\\.js$': {
         target: process.env.VITE_DEV_PROXY_TARGET ?? 'http://localhost:8000',
         changeOrigin: true,
       },

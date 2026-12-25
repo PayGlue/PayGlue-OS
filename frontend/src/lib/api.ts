@@ -38,7 +38,9 @@ api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const status = error.response?.status
-    if (status === 401) {
+    // A wrong password on the sign-in page is a 401 as well, but no session
+    // ended there.
+    if (status === 401 && !error.config?.url?.endsWith('/auth/local/token')) {
       onAuthError?.()
     }
     return Promise.reject(error)

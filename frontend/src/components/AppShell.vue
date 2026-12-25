@@ -144,6 +144,7 @@ const PROVIDERS = [
 ]
 
 const pageTitles: Record<string, { title: string; description: string }> = {
+  'tenant-onboarding': { title: 'New publication', description: 'Connect another Ghost site.' },
   dashboard: { title: 'Dashboard', description: 'Did every paying reader get access?' },
   'connections-overview': { title: 'Connections', description: 'Connect Ghost and your payment providers.' },
   'connection-ghost': { title: 'Ghost CMS', description: 'Connect your Ghost instance and validate the Admin API.' },
@@ -297,6 +298,7 @@ const GROUPS_WITH_SUBNAV = new Set(['connections', 'analytics', 'installation', 
 
 const activeSectionKey = computed(() => {
   const p = route.path
+  if (p === '/tenant/create') return ''
   if (p.includes('/connection')) return 'connections'
   if (p.includes('/events') || p.includes('/mappings')) return 'analytics'
   if (p.includes('/installation') || p.includes('/buttons') || p.includes('/paywall') || p.includes('/pricing')) return 'installation'
@@ -305,7 +307,7 @@ const activeSectionKey = computed(() => {
 })
 
 const activeSectionLabel = computed(() =>
-  sections.value.find(s => s.key === activeSectionKey.value)?.label ?? 'Dashboard',
+  sections.value.find(s => s.key === activeSectionKey.value)?.label ?? pageMeta.value.title,
 )
 
 // ---- Tabs: the sub-navigation for whichever section is active -----------

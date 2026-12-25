@@ -222,7 +222,7 @@ onMounted(() => {
         <div v-if="pendingTransfer" class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-500/30 dark:bg-amber-500/10">
           <p class="font-medium text-amber-900 dark:text-amber-200">Ownership transfer pending</p>
           <p class="mt-0.5 text-amber-800 dark:text-amber-300">
-            Transfer to <strong>{{ pendingTransfer.new_owner_email }}</strong>, requested by {{ pendingTransfer.requested_by_email }}. On confirm, the current owner becomes Billing Admin (billing stays with them).
+            Transfer to <strong>{{ pendingTransfer.new_owner_email }}</strong>, requested by {{ pendingTransfer.requested_by_email }}. Once confirmed, the current owner becomes an admin.
           </p>
           <div class="mt-2.5 flex flex-wrap items-center gap-2">
             <template v-if="iAmCurrentOwner">
@@ -279,7 +279,6 @@ onMounted(() => {
           >
             <div>
               <p class="font-medium text-slate-900 dark:text-slate-100">{{ member.email }}</p>
-              <p class="text-xs text-slate-500 dark:text-slate-400">{{ member.firebase_uid }}</p>
             </div>
             <select
               class="rounded-md border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-sm"

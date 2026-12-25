@@ -174,6 +174,8 @@ describe('TenantOnboardingView', () => {
     render(TenantOnboardingView, { global: { plugins: [router] } })
 
     expect(screen.queryByTestId('shell') !== null).toBe(inShell)
-    expect(screen.getByText('Create your publication')).toBeInTheDocument()
+    expect(
+      screen.getByText(inShell ? 'Add a publication' : 'Create your publication'),
+    ).toBeInTheDocument()
   })
 })

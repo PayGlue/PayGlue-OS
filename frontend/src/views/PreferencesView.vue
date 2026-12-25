@@ -138,7 +138,7 @@ const performDelete = async (stepUpToken: string) => {
       <section class="rounded-2xl border border-rose-100 bg-white p-5 shadow-sm dark:border-rose-500/30 dark:bg-slate-900">
         <h2 class="mb-1 text-base font-semibold text-rose-700 dark:text-rose-300">Danger zone</h2>
         <p class="mb-4 text-sm text-slate-500 dark:text-slate-400">
-          Irreversible actions. Deleting your account removes the publications only you own, with their webhook configurations, and event history permanently.
+          Deleting your account also removes the publications only you own, with their connections and event history. This cannot be undone.
         </p>
         <button
           class="rounded-lg border border-rose-200 dark:border-rose-500/30 px-4 py-2 text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50"

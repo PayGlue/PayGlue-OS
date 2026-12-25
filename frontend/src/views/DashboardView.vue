@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from 'vue'
 import AppShell from '../components/AppShell.vue'
 import { ProviderLogo, UiButton } from '../components/ui'
 import {
+  ApiHttpError,
   getDeliveryHealth,
   getIntegrationConfig,
   listMappings,
@@ -88,7 +89,12 @@ const loadDashboard = async () => {
       healthResult,
       mappingResult,
       cmsResult,
-    ].filter((part) => part.status === 'rejected')
+    ].filter(
+      // 404 is the answer for a connection nobody has set up yet.
+      (part) =>
+        part.status === 'rejected' &&
+        !(part.reason instanceof ApiHttpError && part.reason.status === 404),
+    )
 
     if (failedParts.length > 0) {
       errorMessage.value = 'Some dashboard modules failed to load. Partial data is shown.'

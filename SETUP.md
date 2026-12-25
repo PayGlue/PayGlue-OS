@@ -35,8 +35,8 @@ link to set their password.
 
 ### Outgoing mail
 
-Invitations, password links, confirmation codes for deleting something and
-alerts about failed deliveries all go out by email. Set these in `.env`:
+Invitations, password links, alerts about failed deliveries, and the codes that
+confirm a change of ownership or a deleted account all go out by email. Set these in `.env`:
 
 ```bash
 RESEND_API_KEY=your-key
@@ -48,7 +48,7 @@ PUBLIC_APP_BASE_URL=https://payglue.your-domain.example
 there, and without it no invitation is sent.
 
 To try things out without a mail account, set
-`EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend`. Mails then show
+`EMAIL_BACKEND=payglue_backend.core.console_email.PlainConsoleEmailBackend`. Mails then show
 up in the log, links included: `docker compose logs web`.
 
 Without working mail, a forgotten password can still be replaced on the server:
