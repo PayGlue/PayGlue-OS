@@ -1,7 +1,7 @@
 // Copyright (c) 2026 PayGlue by André Nünninghoff
 // Licensed under the Business Source License 1.1, see LICENSE.md
 
-import { parseIntro, parseMarkdown } from '../markdown'
+import { parseMarkdown } from '../markdown'
 
 describe('parseMarkdown', () => {
   it('reads what release notes are made of', () => {
@@ -14,8 +14,15 @@ describe('parseMarkdown', () => {
       type: 'list',
       ordered: false,
       items: [
-        [{ type: 'bold', text: 'bold' }, { type: 'text', text: ' and ' }, { type: 'code', text: 'code' }],
-        [{ type: 'text', text: 'a long item that goes on' }],
+        {
+          content: [
+            { type: 'bold', content: [{ type: 'text', text: 'bold' }] },
+            { type: 'text', text: ' and ' },
+            { type: 'code', text: 'code' },
+          ],
+          children: [],
+        },
+        { content: [{ type: 'text', text: 'a long item that goes on' }], children: [] },
       ],
     })
     expect(blocks[4]).toEqual({ type: 'code', text: 'npm run build' })
@@ -30,12 +37,23 @@ describe('parseMarkdown', () => {
     ])
   })
 
-  it('takes the gist of the notes', () => {
-    const text = (source: string) => parseIntro(source).map((block) => block.type)
-    expect(text('Gist.\n\n## Fixes\n\n- one')).toEqual(['paragraph'])
-    expect(text('## Fixes\n\n- one\n\n## Upgrading\n\nPull.')).toEqual(['heading', 'list'])
-    expect(text('Only this.')).toEqual(['paragraph'])
-    expect(text('')).toEqual([])
+  it('keeps the items below an item, and code inside bold text', () => {
+    expect(parseMarkdown('- **`a_command`** runs\n  - first\n    goes on\n  - second\n- next')).toEqual([
+      {
+        type: 'list',
+        ordered: false,
+        items: [
+          {
+            content: [
+              { type: 'bold', content: [{ type: 'code', text: 'a_command' }] },
+              { type: 'text', text: ' runs' },
+            ],
+            children: [[{ type: 'text', text: 'first goes on' }], [{ type: 'text', text: 'second' }]],
+          },
+          { content: [{ type: 'text', text: 'next' }], children: [] },
+        ],
+      },
+    ])
   })
 
   it('leaves markup as text', () => {

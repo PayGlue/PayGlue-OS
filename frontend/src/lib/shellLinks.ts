@@ -3,5 +3,6 @@
 //
 // Where the shell points outside this installation. There is no status link:
 // the state of this installation is on its own dashboard.
-export const releasesHref = 'https://github.com/PayGlue/PayGlue-OS/releases'
+export const repoHref = 'https://github.com/PayGlue/PayGlue-OS'
+export const releasesHref = `${repoHref}/releases`
 export const statusHref = ''

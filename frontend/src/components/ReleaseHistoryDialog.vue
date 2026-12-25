@@ -6,7 +6,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import InlineText from './InlineText.vue'
 import UpgradeButton from './UpgradeButton.vue'
 import UiButton from './ui/UiButton.vue'
-import { parseIntro } from '../lib/markdown'
+import { parseMarkdown, type Block, type Inline } from '../lib/markdown'
 import { formatDay } from '../lib/plans'
 import { releasesHref } from '../lib/shellLinks'
 import { useInstallationStore } from '../stores/installation'
@@ -31,18 +31,12 @@ const available = computed(() => installation.state?.updates.available?.version 
 // "v2.0.10" is newer than "v2.0.9".
 const isNewer = (version: string) => version.localeCompare(running.value, 'en', { numeric: true }) > 0
 
-type Entry = Release & { summary: string }
-const entries = computed<Entry[]>(() => {
-  const known = installation.releases.map((release) => ({
-    ...release,
-    // "PayGlue-OS v1.0.9: webhooks arrive without the Worker" says the version twice here.
-    summary: release.title.includes(':') ? release.title.slice(release.title.indexOf(':') + 1).trim() : '',
-  }))
+const entries = computed<Release[]>(() => {
+  const known = installation.releases
   if (!running.value || known.some((release) => release.version === running.value)) return known
-  const own: Entry = {
+  const own: Release = {
     version: running.value,
-    title: running.value,
-    summary: '',
+    title: `PayGlue-OS ${running.value}`,
     notes: known.length ? 'The notes of this version are not on GitHub yet.' : '',
     url: '',
     published_at: null,
@@ -56,7 +50,19 @@ const entries = computed<Entry[]>(() => {
 const current = computed(
   () => entries.value.find((entry) => entry.version === selected.value) ?? entries.value[0] ?? null,
 )
-const notes = computed(() => parseIntro(current.value?.notes ?? ''))
+// Every section remembers whether it is about security, for the colour of its bullets.
+const sections = computed(() => {
+  const found: { security: boolean; blocks: Block[] }[] = [{ security: false, blocks: [] }]
+  for (const block of parseMarkdown(current.value?.notes ?? '')) {
+    if (block.type === 'heading') {
+      found.push({ security: /^security/i.test(plainText(block.content)), blocks: [] })
+    }
+    found[found.length - 1].blocks.push(block)
+  }
+  return found.filter((section) => section.blocks.length)
+})
+const plainText = (parts: Inline[]): string =>
+  parts.map((part) => (part.type === 'bold' ? plainText(part.content) : part.text)).join('')
 
 const explanation = computed(() =>
   installation.state?.updates.enabled === false
@@ -114,7 +120,7 @@ function onBackdrop(event: MouseEvent) {
   <dialog
     ref="dialog"
     aria-labelledby="release-history-title"
-    class="m-auto h-[min(40rem,calc(100dvh-2rem))] w-[min(52rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-700 shadow-2xl backdrop:bg-slate-950/60 dark:[color-scheme:dark] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+    class="m-auto h-[min(46rem,calc(100dvh-2rem))] w-[min(62rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-700 shadow-2xl backdrop:bg-slate-950/60 dark:[color-scheme:dark] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
     @close="open = false"
     @click="onBackdrop"
   >
@@ -159,25 +165,53 @@ function onBackdrop(event: MouseEvent) {
           </li>
         </ul>
 
-        <article v-if="current" :key="current.version" class="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-4 text-sm leading-relaxed">
-          <h3 class="text-base font-semibold text-slate-900 dark:text-slate-100">{{ current.version }}<template v-if="current.summary">: {{ current.summary }}</template></h3>
-          <p v-if="current.security" class="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+        <article
+          v-if="current"
+          :key="current.version"
+          tabindex="0"
+          :aria-label="current.title"
+          class="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-5 text-sm leading-relaxed text-slate-600 focus:outline-none sm:px-7 sm:py-6 dark:text-slate-400"
+        >
+          <p v-if="current.published_at" class="mb-3 text-xs text-slate-500">{{ formatDay(current.published_at) }}</p>
+          <div class="mb-3 flex flex-wrap items-center gap-2 text-xs font-semibold empty:hidden">
+            <span v-if="current.version === running" class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-700 dark:text-emerald-400">Running</span>
+            <span v-else-if="isNewer(current.version)" class="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 text-indigo-700 dark:text-indigo-300">New</span>
+            <span v-if="current.security" class="rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-rose-700 dark:text-rose-400">Security fix</span>
+            <span v-if="current.major" class="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">Major version</span>
+          </div>
+          <h3 class="text-lg font-semibold leading-snug text-slate-900 [overflow-wrap:anywhere] dark:text-white">{{ current.title }}</h3>
+
+          <p v-if="current.security && isNewer(current.version)" class="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
             <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" :d="SHIELD" /></svg>
-            <span><strong class="font-semibold">Security fix.</strong> {{ isNewer(current.version) ? 'Not installed here yet. Please update soon.' : 'Included in the version you are running.' }}</span>
+            <span>This security fix is not installed here yet. Please update soon.</span>
           </p>
-          <p v-else-if="isNewer(current.version)" class="mt-1 text-slate-500 dark:text-slate-400">Your installation keeps running as it is until you update it yourself.</p>
-          <div class="mt-3 space-y-3">
-            <template v-for="(block, i) in notes" :key="i">
-              <h4 v-if="block.type === 'heading'" class="pt-1 font-semibold text-slate-900 dark:text-slate-100"><InlineText :parts="block.content" /></h4>
+          <p v-else-if="isNewer(current.version)" class="mt-2">Your installation keeps running as it is until you update it yourself.</p>
+
+          <section v-for="(section, s) in sections" :key="s" class="space-y-3 [overflow-wrap:anywhere]" :class="s ? 'mt-7' : 'mt-3'">
+            <template v-for="(block, i) in section.blocks" :key="i">
+              <h4 v-if="block.type === 'heading'" class="text-base font-semibold text-slate-900 dark:text-slate-100"><InlineText :parts="block.content" /></h4>
               <p v-else-if="block.type === 'paragraph'"><InlineText :parts="block.content" /></p>
-              <pre v-else-if="block.type === 'code'" class="overflow-x-auto rounded-lg bg-slate-100 p-3 text-xs dark:bg-slate-800"><code>{{ block.text }}</code></pre>
-              <component :is="block.ordered ? 'ol' : 'ul'" v-else class="space-y-1.5 pl-5" :class="block.ordered ? 'list-decimal' : 'list-disc'">
-                <li v-for="(item, n) in block.items" :key="n"><InlineText :parts="item" /></li>
+              <pre v-else-if="block.type === 'code'" class="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-800 [overflow-wrap:normal] dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"><code>{{ block.text }}</code></pre>
+              <component :is="block.ordered ? 'ol' : 'ul'" v-else class="space-y-3">
+                <li v-for="(item, n) in block.items" :key="n" class="flex items-start gap-3">
+                  <span v-if="block.ordered" class="shrink-0 font-semibold text-slate-900 dark:text-slate-200">{{ n + 1 }}.</span>
+                  <span v-else class="mt-[0.5em] h-1.5 w-1.5 shrink-0 rounded-full" :class="section.security ? 'bg-rose-500' : 'bg-emerald-500'" aria-hidden="true"></span>
+                  <div class="min-w-0">
+                    <InlineText :parts="item.content" />
+                    <ul v-if="item.children.length" class="mt-2 space-y-2">
+                      <li v-for="(child, c) in item.children" :key="c" class="flex items-start gap-3">
+                        <span class="mt-[0.55em] h-1 w-1 shrink-0 rounded-full bg-slate-400 dark:bg-slate-600" aria-hidden="true"></span>
+                        <span class="min-w-0"><InlineText :parts="child" /></span>
+                      </li>
+                    </ul>
+                  </div>
+                </li>
               </component>
             </template>
-          </div>
-          <p class="mt-4">
-            <a :href="current.url || releasesHref" target="_blank" rel="noopener noreferrer" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">{{ current.url ? 'Full notes and upgrade steps on GitHub' : 'Releases on GitHub' }}</a>
+          </section>
+
+          <p class="mt-7 border-t border-slate-200 pt-4 dark:border-slate-800">
+            <a :href="current.url || releasesHref" target="_blank" rel="noopener noreferrer" class="font-medium text-indigo-600 underline underline-offset-2 hover:text-indigo-500 dark:text-indigo-400">{{ current.url ? 'This release on GitHub' : 'Releases on GitHub' }}</a>
           </p>
         </article>
       </div>
