@@ -1,23 +1,14 @@
 # Copyright (c) 2026 PayGlue by André Nünninghoff
 # Licensed under the Business Source License 1.1, see LICENSE.md
-"""Identity on this server instead of in a hosted provider (PG-237).
+"""The accounts of this installation.
 
-Running PayGlue yourself should not begin with signing up for somebody else's
-service. With LOCAL_AUTH_ENABLED the accounts live in this database: Django
-hashes the passwords, Django's token generator carries the reset links, and
-this module signs the bearer tokens the API already expects.
+They live in this database: Django hashes the passwords, Django's token
+generator carries the reset and invitation links, and this module signs the
+bearer tokens the API expects.
 
-The shape is deliberately the same as the hosted path rather than a second one
-beside it. A token is a JWT, it arrives in the Authorization header, it is
-verified by a branch of get_auth_token_verifier(), and it resolves to a
-UserProfile through the same invite gate. Nothing downstream can tell the two
-apart, which is the point: whatever is true of the hosted product stays true
-here, including the parts nobody remembers to test.
+What this deliberately does not do:
 
-What this deliberately does NOT do:
-
-* No TOTP. Django has no equivalent, and half of one is worse than none. The
-  step-up flow already falls back to a code by email.
+* No authenticator codes. Destructive actions ask for a code by email.
 * No server-side session to log out of. Tokens are short-lived and the client
   drops them. What a logout must actually guarantee, that a stolen token stops
   working once the password changes, is covered: the token carries a fingerprint
@@ -29,6 +20,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import time
 import uuid
@@ -42,7 +34,9 @@ from django.utils import timezone
 from payglue_backend.authn.invitations import normalize_email
 from payglue_backend.tenants.models import UserProfile
 
-# Marks a token as ours. Without it a token minted by a Supabase project that
+logger = logging.getLogger(__name__)
+
+# Marks a token as ours. Without it a token minted by another application that
 # happens to share a secret would sail straight through.
 ISSUER = "payglue-local"
 
@@ -55,12 +49,8 @@ class LocalAuthError(Exception):
     """Credentials were wrong, or the account cannot sign in this way."""
 
 
-class LocalAuthDisabled(Exception):
-    """Local accounts are not the identity provider on this installation."""
-
-
-def is_enabled() -> bool:
-    return bool(getattr(settings, "LOCAL_AUTH_ENABLED", False))
+class InviteError(Exception):
+    """The invitation did not go out, so no account was created."""
 
 
 def _signing_key() -> bytes:
@@ -118,9 +108,6 @@ def authenticate(email: str, password: str) -> UserProfile:
     Runs the hasher even when no account matches, so the response time does not
     tell an attacker which addresses exist here.
     """
-    if not is_enabled():
-        raise LocalAuthDisabled
-
     normalized = normalize_email(email)
     profile = UserProfile.objects.filter(email=normalized).first()
     stored = profile.password if profile is not None else ""
@@ -154,8 +141,7 @@ def create_user(email: str, password: str, *, first_account: bool = False) -> Us
     """Creates a local account. Does NOT decide whether one may be created.
 
     The gate lives in the callers: bootstrap_first_user() for the very first
-    account, the invitation gate for every one after it. Keeping the two apart
-    means neither can be bypassed by reaching for the other.
+    account, invite_user() for every one after it.
     """
     normalized = normalize_email(email)
     profile = UserProfile.objects.create(
@@ -176,8 +162,6 @@ def bootstrap_first_user(email: str, password: str) -> UserProfile:
     to lose it, so the second caller of this gets nothing: once a single
     UserProfile exists, this raises, permanently.
     """
-    if not is_enabled():
-        raise LocalAuthDisabled
     with transaction.atomic():
         # The read is only the fast path, and on its own it is a race: two
         # requests arriving together both find the table empty and both go on
@@ -237,6 +221,44 @@ def profile_from_reset_identifier(identifier: str) -> UserProfile | None:
     return UserProfile.objects.filter(pk=pk).first()
 
 
-def generate_password() -> str:
-    """A password for an account created on someone's behalf, e.g. an invite."""
-    return secrets.token_urlsafe(18)
+def password_link(profile: UserProfile) -> str:
+    """The address where this account sets a new password, or "" while the
+    installation does not know its own address."""
+    base_url = getattr(settings, "PUBLIC_APP_BASE_URL", "")
+    if not base_url:
+        return ""
+    return f"{base_url}/auth/reset?id={reset_identifier(profile)}&token={make_reset_token(profile)}"
+
+
+def invite_user(email: str, *, invited_by: str, tenant_slug: str) -> UserProfile:
+    """Creates an account and mails its owner a link to set a password.
+
+    Raises InviteError and leaves nothing behind when the mail cannot be sent.
+    The link goes to the invited address only and is never shown to whoever
+    sent the invitation: it would let them set the password of somebody else's
+    account.
+    """
+    from payglue_backend.authn.lifecycle_emails import _SIGN_OFF, _send_branded
+
+    if not getattr(settings, "PUBLIC_APP_BASE_URL", ""):
+        raise InviteError(
+            "Invitations need a link to this dashboard. Set PUBLIC_APP_BASE_URL first."
+        )
+    with transaction.atomic():
+        profile = create_user(email, secrets.token_urlsafe(32))
+        days = settings.PASSWORD_RESET_TIMEOUT // 86400
+        body = (
+            f"Hi,\n\n{invited_by} invited you to the publication \"{tenant_slug}\" on PayGlue.\n\n"
+            f"Set a password to get in:\n{password_link(profile)}\n\n"
+            f"The link works once and for {days} days. After that, use \"Forgot password\" on the "
+            "sign-in page to get a new one.\n\n" + _SIGN_OFF
+        )
+        try:
+            _send_branded(f"You were invited to {tenant_slug}", body, [profile.email])
+        except Exception as exc:
+            logger.exception("Invitation could not be sent")
+            raise InviteError(
+                "The invitation could not be sent, so nobody was added. "
+                "Check the mail settings of this installation."
+            ) from exc
+    return profile

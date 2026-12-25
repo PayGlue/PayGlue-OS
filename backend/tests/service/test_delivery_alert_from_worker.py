@@ -7,6 +7,8 @@ incident; the next processed event clears it.
 PG-326: a mail that cannot go out leaves the incident PENDING with the reason,
 and the alert no longer depends on a Ghost connection existing."""
 
+from unittest import mock
+
 import pytest
 from django.core import mail
 
@@ -16,7 +18,6 @@ from payglue_backend.core.errors import (
     MissingCredentialsError,
 )
 from payglue_backend.tenants.models import (
-    LifecycleEmailTemplate,
     Tenant,
     TenantMembership,
     UserProfile,
@@ -174,18 +175,16 @@ def test_processed_event_clears_the_incident_so_the_next_one_mails_again(
 def test_count_and_since_cover_the_failures_since_the_last_success(monkeypatch) -> None:
     _tenant_with_owner()
     _run(monkeypatch, _event(), None)
-    # Three failures land before anyone is told (state was cleared, alert
-    # would fire on the first; simulate a disabled template for two of them).
-    LifecycleEmailTemplate.objects.filter(trigger="provider_webhook_failing").update(
-        enabled=False
-    )
-    _run(monkeypatch, _event(), InvalidWebhookSignatureError("bad"))
-    _run(monkeypatch, _event(), InvalidWebhookSignatureError("bad"))
+    # Three failures land before anyone is told: the mail server is down for
+    # the first two.
+    with mock.patch(
+        "payglue_backend.authn.lifecycle_emails._send_branded",
+        side_effect=OSError("mail server down"),
+    ):
+        _run(monkeypatch, _event(), InvalidWebhookSignatureError("bad"))
+        _run(monkeypatch, _event(), InvalidWebhookSignatureError("bad"))
     assert _alert().state == "pending"
-    assert "switched off" in _alert().last_send_error
-    LifecycleEmailTemplate.objects.filter(trigger="provider_webhook_failing").update(
-        enabled=True
-    )
+    assert _alert().last_send_error
     _run(monkeypatch, _event(), InvalidWebhookSignatureError("bad"))
 
     assert len(mail.outbox) == 1

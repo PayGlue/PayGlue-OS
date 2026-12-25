@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import pytest
 from django.test import Client
 
-from payglue_backend.tenants.models import BillingAccount, Tenant, TenantMembership, UserProfile
+from payglue_backend.tenants.models import Tenant, TenantMembership, UserProfile
 
 
 pytestmark = pytest.mark.django_db
@@ -53,10 +53,7 @@ def test_tenants_api_requires_bearer_auth() -> None:
 def test_tenants_api_rejects_uninvited_stranger_instead_of_provisioning_profile(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # A verified JWT for an email that was never invited (no UserProfile, no
-    # InvitationGrant) must be rejected, not silently given a bare profile --
-    # this is exactly the gap that would let anyone with a valid Supabase
-    # OAuth login (Google/GitHub) bypass the invite gate entirely.
+    # A valid token for an account that does not exist must not create one.
     client = Client()
     headers = _auth_headers(monkeypatch, "uid-stranger", "stranger@example.com")
 
@@ -125,32 +122,6 @@ def test_tenants_api_creates_tenant_and_owner_membership(
     membership = TenantMembership.objects.get(tenant=tenant)
     assert membership.role == TenantMembership.Role.OWNER
     assert membership.user_profile.firebase_uid == "uid-create"
-    # Found live (PG-141 test): nothing else in the codebase ever created one
-    # of these, so every tenant made through the real signup flow had
-    # billing_account=None -- silently exempt from plan enforcement and with
-    # nothing for the dashboard's plan/usage cards to read.
-    assert tenant.billing_account is not None
-    assert tenant.billing_account.plan.key == "founding"
-
-
-def test_tenants_api_second_tenant_reuses_owners_billing_account(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = Client()
-    UserProfile.objects.create(firebase_uid="uid-second", email="second@example.com")
-    headers = _auth_headers(monkeypatch, "uid-second", "second@example.com")
-
-    client.post(
-        "/api/v1/tenants", data={"slug": "first-pub"}, content_type="application/json", **headers
-    )
-    client.post(
-        "/api/v1/tenants", data={"slug": "second-pub"}, content_type="application/json", **headers
-    )
-
-    first = Tenant.objects.get(slug="first-pub")
-    second = Tenant.objects.get(slug="second-pub")
-    assert first.billing_account_id == second.billing_account_id
-    assert BillingAccount.objects.filter(owner__firebase_uid="uid-second").count() == 1
 
 
 def test_tenants_api_returns_clean_error_for_duplicate_slug(

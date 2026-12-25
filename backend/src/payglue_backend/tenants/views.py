@@ -2,12 +2,8 @@
 # Licensed under the Business Source License 1.1, see LICENSE.md
 import logging
 import re
-from urllib import parse
 
-from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.validators import validate_email
 from django.db import IntegrityError
-from django.db.models import Q
 
 logger = logging.getLogger(__name__)
 from django.db import transaction
@@ -19,13 +15,13 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from payglue_backend.authn.checkout_tag import dashboard_checkout_metadata
+from payglue_backend.authn import local_identity
 from payglue_backend.authn.step_up import StepUpError, require_step_up
 from payglue_backend.authn.authentication import SupabaseBearerAuthentication
+from payglue_backend.authn.invitations import normalize_email
 from payglue_backend.authn.rbac import resolve_tenant_membership
 from payglue_backend.core.errors import PlanLimitExceededError
 from payglue_backend.core.models import TenantContext
-from payglue_backend.tenants import support
 from payglue_backend.tenants.audit import write_public_audit_event
 # Canonical list of every slug-string-keyed model; maintained for the delete
 # cascade (PG-187), reused here so a rename can't silently miss one.
@@ -35,7 +31,6 @@ from payglue_backend.tenants.cascade_delete import (
     delete_slug_data,
     delete_tenant_cascade,
 )
-from datetime import timedelta
 
 from payglue_backend.authn.lifecycle_emails import (
     send_owner_transfer_confirmed_email,
@@ -45,32 +40,21 @@ from payglue_backend.authn.lifecycle_emails import (
     send_team_member_removed_emails,
 )
 from payglue_backend.tenants.models import (
-    BillingAccount,
-    BillingProfile,
     OwnershipTransferRequest,
-    Plan,
     PublicAuditEvent,
-    ServicePin,
     Tenant,
     TenantMembership,
     UserProfile,
     StepUpChallenge,
 )
-from django.conf import settings
-from payglue_backend.core.public_urls import app_host, app_url
-from payglue_backend.tenants.plan_limits import check_new_tenant_limit, check_resource_limit
+from payglue_backend.tenants.plan_limits import check_new_tenant_limit
 from payglue_backend.tenants.serializers import (
-    BillingProfileSerializer,
-    ServicePinSerializer,
-    SupportRequestSerializer,
     TenantCreateSerializer,
     TenantMembershipSummarySerializer,
     TeamMemberCreateSerializer,
     TeamMemberRoleUpdateSerializer,
     TeamMembershipSerializer,
 )
-
-SERVICE_PIN_LIFETIME = timedelta(hours=24)
 
 
 class HasUserProfile(BasePermission):
@@ -239,15 +223,11 @@ class TenantCollectionView(APIView):
         )
         serializer.is_valid(raise_exception=True)
 
-        billing_account = BillingAccount.objects.filter(
-            owner=request.user_profile
-        ).select_related("plan").first()
         try:
-            check_new_tenant_limit(billing_account)
+            check_new_tenant_limit()
         except PlanLimitExceededError as exc:
-            plan_key = billing_account.plan.key if billing_account else None
             return Response(
-                {"detail": str(exc), "upgrade_required": True, "plan": plan_key},
+                {"detail": str(exc), "upgrade_required": True},
                 status=status.HTTP_402_PAYMENT_REQUIRED,
             )
 
@@ -363,57 +343,22 @@ class TeamCollectionView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         elif email:
-            email_str = str(email)
+            email_str = normalize_email(str(email))
             user_profile = UserProfile.objects.filter(email=email_str).first()
             if user_profile is None:
-                # No PayGlue account for this email yet -- this person isn't
-                # self-signing-up through a Creem checkout (that's a separate,
-                # paying flow), they're being added as a sub-user under this
-                # tenant's existing plan by an owner/admin. Provision them
-                # directly: a Supabase Auth account + PayGlue's own
-                # UserProfile, and let Supabase's invite email (magic link)
-                # handle the login side.
-                #
-                # Check the plan limit first -- they can't already be a
-                # member (they had no UserProfile a moment ago), so this
-                # will always result in one new membership if it succeeds.
-                # Checking after inviting would mean sending a real invite
-                # email and creating a Supabase account for an operation
-                # that's about to fail anyway.
+                # Nobody has an account under this address yet. Create one with
+                # a password nobody knows and mail a link to set their own.
+                # Account and mail belong together: without the link nobody can
+                # get into the account, so a mail that cannot be sent undoes it.
                 try:
-                    check_resource_limit(tenant, "team members")
-                except PlanLimitExceededError as exc:
-                    plan_key = tenant.billing_account.plan.key if tenant.billing_account else None
-                    return Response(
-                        {"detail": str(exc), "upgrade_required": True, "plan": plan_key},
-                        status=status.HTTP_402_PAYMENT_REQUIRED,
+                    user_profile = local_identity.invite_user(
+                        email_str,
+                        invited_by=actor_membership.user_profile.email,
+                        tenant_slug=tenant.slug,
                     )
-
-                from payglue_backend.tenants.supabase_admin import (
-                    SupabaseAdminError,
-                    invite_supabase_user,
-                )
-
-                try:
-                    supabase_user_id = invite_supabase_user(email_str)
-                except SupabaseAdminError as exc:
-                    # Cloudflare replaces any 502 from the origin with its own
-                    # generic "origin is overloaded or misconfigured" interstitial
-                    # regardless of body, so the real reason (e.g. Supabase
-                    # rejecting an invalid/undeliverable invitee address) never
-                    # reaches the user -- they just see an opaque error and can't
-                    # add anyone. 400 is a real client-facing status Cloudflare
-                    # passes through, so the actual message shows. Same lesson as
-                    # the Creem cancel path below.
-                    logger.warning("Supabase invite failed for %s: %s", email_str, exc)
-                    return Response(
-                        {"detail": f"Could not invite {email_str}: {exc}"},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
+                except local_identity.InviteError as exc:
+                    return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
                 invited_new_account = True
-                user_profile, _ = UserProfile.objects.get_or_create(
-                    firebase_uid=supabase_user_id, defaults={"email": email_str}
-                )
         else:
             user_profile = UserProfile.objects.filter(
                 firebase_uid=str(firebase_uid)
@@ -422,19 +367,6 @@ class TeamCollectionView(APIView):
                 return Response(
                     {"detail": "User profile for firebase_uid was not found."},
                     status=status.HTTP_400_BAD_REQUEST,
-                )
-
-        already_member = TenantMembership.objects.filter(
-            tenant=tenant, user_profile=user_profile
-        ).exists()
-        if not already_member:
-            try:
-                check_resource_limit(tenant, "team members")
-            except PlanLimitExceededError as exc:
-                plan_key = tenant.billing_account.plan.key if tenant.billing_account else None
-                return Response(
-                    {"detail": str(exc), "upgrade_required": True, "plan": plan_key},
-                    status=status.HTTP_402_PAYMENT_REQUIRED,
                 )
 
         membership, created = TenantMembership.objects.get_or_create(
@@ -791,7 +723,7 @@ class OwnershipTransferActionView(_TenantContextMixin, APIView):
     """PG-182: confirm / reject / cancel the pending ownership transfer.
     confirm and reject are the CURRENT owner's decision only; cancel can be
     done by the requester or any owner/admin. On confirm the new member becomes
-    owner and the old owner becomes billing_admin (billing stays with them)."""
+    owner and the old owner stays on as an admin."""
 
     authentication_classes = [SupabaseBearerAuthentication]
     permission_classes = [HasUserProfile]
@@ -869,7 +801,7 @@ class OwnershipTransferActionView(_TenantContextMixin, APIView):
                         {"detail": "A member in this transfer is no longer in the team."},
                         status=status.HTTP_409_CONFLICT,
                     )
-                old_owner_m.role = TenantMembership.Role.BILLING_ADMIN
+                old_owner_m.role = TenantMembership.Role.ADMIN
                 old_owner_m.save(update_fields=["role", "updated_at"])
                 new_owner_m.role = TenantMembership.Role.OWNER
                 new_owner_m.save(update_fields=["role", "updated_at"])
@@ -915,140 +847,6 @@ class OwnershipTransferActionView(_TenantContextMixin, APIView):
         return Response(_serialize_transfer(transfer))
 
 
-class BillingProfileView(_TenantContextMixin, APIView):
-    authentication_classes = [SupabaseBearerAuthentication]
-    permission_classes = [BillingReadBillingAdminOrOwnerWrite]
-
-    def get(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            tenant = self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        profile, _ = BillingProfile.objects.get_or_create(tenant=tenant)
-        return Response(BillingProfileSerializer(profile).data)
-
-    def put(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            tenant = self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        allowed_fields = {"legal_name", "billing_email", "country_code", "tax_id"}
-        unknown_fields = sorted(set(request.data.keys()) - allowed_fields)
-        if unknown_fields:
-            return Response(
-                {"detail": f"Unknown fields: {', '.join(unknown_fields)}."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        profile, _ = BillingProfile.objects.get_or_create(tenant=tenant)
-        serializer = BillingProfileSerializer(instance=profile, data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-
-        write_public_audit_event(
-            tenant=tenant,
-            actor_membership=resolve_tenant_membership(request),
-            event_type=PublicAuditEvent.EventType.BILLING_PROFILE_UPDATED,
-            target_type="billing_profile",
-            target_id=str(profile.id),
-            metadata={"updated_fields": sorted(serializer.validated_data.keys())},
-        )
-        return Response(serializer.data)
-
-
-class ServicePinView(APIView):
-    authentication_classes = [SupabaseBearerAuthentication]
-    permission_classes = [OwnerOrAdminOnly]
-
-    def _require_tenant_context(self, request: Request, tenant_slug: str) -> Tenant:
-        tenant_ctx = getattr(request, "tenant_ctx", None)
-        if (
-            not isinstance(tenant_ctx, TenantContext)
-            or tenant_ctx.tenant_slug != tenant_slug
-        ):
-            raise Tenant.DoesNotExist
-        return Tenant.objects.get(id=tenant_ctx.tenant_id, slug=tenant_slug)
-
-    def get(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            tenant = self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        active_pin = (
-            ServicePin.objects.filter(
-                tenant=tenant, revoked_at__isnull=True, expires_at__gt=timezone.now()
-            )
-            .order_by("-created_at")
-            .first()
-        )
-        if active_pin is None:
-            return Response({"pin": None})
-        return Response({"pin": ServicePinSerializer(active_pin).data})
-
-    def post(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            tenant = self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        now = timezone.now()
-        with transaction.atomic():
-            ServicePin.objects.filter(
-                tenant=tenant, revoked_at__isnull=True, expires_at__gt=now
-            ).update(revoked_at=now)
-
-            for _attempt in range(5):
-                try:
-                    pin = ServicePin.objects.create(
-                        tenant=tenant,
-                        created_by=resolve_tenant_membership(request),
-                        expires_at=now + SERVICE_PIN_LIFETIME,
-                    )
-                    break
-                except IntegrityError:
-                    continue
-            else:
-                return Response(
-                    {"detail": "Could not generate a unique service PIN, try again."},
-                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                )
-
-        write_public_audit_event(
-            tenant=tenant,
-            actor_membership=resolve_tenant_membership(request),
-            event_type=PublicAuditEvent.EventType.SERVICE_PIN_GENERATED,
-            target_type="service_pin",
-            target_id=str(pin.id),
-        )
-        return Response({"pin": ServicePinSerializer(pin).data}, status=status.HTTP_201_CREATED)
-
-    def delete(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            tenant = self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        now = timezone.now()
-        active_pins = ServicePin.objects.filter(
-            tenant=tenant, revoked_at__isnull=True, expires_at__gt=now
-        )
-        revoked_ids = list(active_pins.values_list("id", flat=True))
-        active_pins.update(revoked_at=now)
-
-        if revoked_ids:
-            write_public_audit_event(
-                tenant=tenant,
-                actor_membership=resolve_tenant_membership(request),
-                event_type=PublicAuditEvent.EventType.SERVICE_PIN_REVOKED,
-                target_type="service_pin",
-                target_id=",".join(str(i) for i in revoked_ids),
-            )
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
 class _PolarBaseMixin:
     authentication_classes = [SupabaseBearerAuthentication]
     permission_classes = [BillingReadBillingAdminOrOwnerWrite]
@@ -1061,814 +859,6 @@ class _PolarBaseMixin:
         ):
             raise Tenant.DoesNotExist
         return Tenant.objects.get(id=tenant_ctx.tenant_id, slug=tenant_slug)
-
-
-class TenantUsageView(_PolarBaseMixin, APIView):
-    """Per-resource usage vs. the tenant's billing plan, for the dashboard
-    usage cards (GOGU-138)."""
-
-    def get(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            tenant = self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        from payglue_backend.webhooks.models import BuyButton, IntegrationConfig, PaywallConfig, PricingTable
-
-        billing_account = tenant.billing_account
-        plan = billing_account.plan if billing_account else None
-
-        def usage(used: int, limit: int | None) -> dict:
-            return {"used": used, "limit": limit}
-
-        publications_used = (
-            Tenant.objects.filter(billing_account=billing_account).count()
-            if billing_account
-            else 1
-        )
-
-        return Response({
-            "plan": plan.key if plan else None,
-            # PG-183: tester accounts (redeemed a PayGlue license code) have no
-            # Creem subscription, so the billing screen shows a "Tester" state
-            # plus the access-window expiry instead of an empty subscription.
-            "is_tester": bool(billing_account and billing_account.is_tester),
-            "tester_access_expires_at": (
-                billing_account.tester_access_expires_at.isoformat()
-                if billing_account and billing_account.tester_access_expires_at
-                else None
-            ),
-            # PG-210: the dashboard used to say "locked in for life at your
-            # original rate" without ever naming the rate, because nothing on
-            # the account knew it. These two are that number.
-            "founding_tier": billing_account.founding_tier if billing_account else None,
-            "founding_monthly_eur": (
-                billing_account.founding_price_cents // 100
-                if billing_account and billing_account.founding_price_cents
-                else None
-            ),
-            "usage": {
-                "publications": usage(publications_used, plan.max_tenants if plan else None),
-                "buy_buttons": usage(
-                    BuyButton.objects.filter(tenant_slug=tenant_slug).count(),
-                    plan.max_buy_buttons_per_tenant if plan else None,
-                ),
-                "paywalls": usage(
-                    PaywallConfig.objects.filter(tenant_slug=tenant_slug).count(),
-                    plan.max_paywalls_per_tenant if plan else None,
-                ),
-                "pricing_tables": usage(
-                    PricingTable.objects.filter(tenant_slug=tenant_slug).count(),
-                    plan.max_pricing_tables_per_tenant if plan else None,
-                ),
-                "providers": usage(
-                    IntegrationConfig.objects.filter(tenant_slug=tenant_slug)
-                    .exclude(provider_key="cms")
-                    .count(),
-                    plan.max_providers_per_tenant if plan else None,
-                ),
-                "team_members": usage(
-                    TenantMembership.objects.filter(tenant=tenant).count(),
-                    plan.max_team_members_per_tenant if plan else None,
-                ),
-            },
-        })
-
-
-def _polar_fetch_subscriptions(email: str, api_key: str, base_url: str, sandbox: bool) -> list:
-    from payglue_backend.authn.polar_access import _get, PolarAccessError
-    try:
-        data = _get(f"{base_url}/v1/subscriptions?customer_email={email}&limit=10", api_key)
-        items = data.get("items", [])
-        if sandbox:
-            for item in items:
-                item["_sandbox"] = True
-        return items
-    except PolarAccessError:
-        return []
-
-
-def _polar_fetch_orders(email: str, api_key: str, base_url: str, sandbox: bool) -> list:
-    from payglue_backend.authn.polar_access import _get, PolarAccessError
-    try:
-        data = _get(f"{base_url}/v1/orders?customer_email={email}&limit=25", api_key)
-        items = data.get("items", [])
-        if sandbox:
-            for item in items:
-                item["_sandbox"] = True
-        return items
-    except PolarAccessError:
-        return []
-
-
-class PolarSubscriptionView(_PolarBaseMixin, APIView):
-    def get(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        from django.conf import settings
-        from payglue_backend.authn.polar_access import POLAR_API_BASE, POLAR_SANDBOX_API_BASE
-
-        email = request.user_profile.email
-        subscriptions: list = []
-
-        if settings.POLAR_API_KEY:
-            subscriptions += _polar_fetch_subscriptions(email, settings.POLAR_API_KEY, POLAR_API_BASE, sandbox=False)
-
-        if settings.POLAR_SANDBOX_API_KEY:
-            subscriptions += _polar_fetch_subscriptions(email, settings.POLAR_SANDBOX_API_KEY, POLAR_SANDBOX_API_BASE, sandbox=True)
-
-        return Response({"subscriptions": subscriptions})
-
-
-class PolarInvoicesView(_PolarBaseMixin, APIView):
-    def get(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        from django.conf import settings
-        from payglue_backend.authn.polar_access import POLAR_API_BASE, POLAR_SANDBOX_API_BASE
-
-        email = request.user_profile.email
-        invoices: list = []
-
-        if settings.POLAR_API_KEY:
-            invoices += _polar_fetch_orders(email, settings.POLAR_API_KEY, POLAR_API_BASE, sandbox=False)
-
-        if settings.POLAR_SANDBOX_API_KEY:
-            invoices += _polar_fetch_orders(email, settings.POLAR_SANDBOX_API_KEY, POLAR_SANDBOX_API_BASE, sandbox=True)
-
-        invoices.sort(key=lambda x: x.get("created_at", ""), reverse=True)
-
-        return Response({"invoices": invoices})
-
-
-def _creem_item_belongs_to_customer(item: dict, customer_id: str) -> bool:
-    customer = item.get("customer")
-    item_customer_id = customer.get("id") if isinstance(customer, dict) else customer
-    return item_customer_id == customer_id
-
-
-def _creem_fetch_subscription_by_id(subscription_id: str, api_key: str, base_url: str, sandbox: bool) -> dict | None:
-    """Fetch one subscription directly by ID -- reliable, unlike
-    /v1/subscriptions/search (PG-147/PG-149: no customer_id filter, only
-    one unfiltered page, so a real subscription can simply not be on it).
-    Only usable once BillingAccount.creem_subscription_id is populated,
-    which the checkout.completed webhook now sets on every dashboard
-    upgrade (PG-142) -- older/legacy accounts fall back to the search."""
-    from payglue_backend.authn.creem_access import CreemAccessError, _get
-    try:
-        data = _get(f"{base_url}/v1/subscriptions?subscription_id={subscription_id}", api_key)
-    except CreemAccessError:
-        return None
-    if sandbox:
-        data["_sandbox"] = True
-    return data
-
-
-def _creem_fetch_subscriptions(customer_id: str, api_key: str, base_url: str, sandbox: bool) -> list:
-    from payglue_backend.authn.creem_access import CreemAccessError, _get
-    try:
-        # /v1/subscriptions/search has no customer_id query param (verified
-        # against Creem's OpenAPI spec, PG-147) -- it silently ignores the
-        # one we pass and returns a page of ALL subscriptions across the
-        # whole PayGlue Creem account. Filter client-side or every viewer
-        # sees other customers' billing data.
-        #
-        # Tried adding &customer={customer_id} too (Creem's CLI takes
-        # --customer <id>, so it seemed like the real param name) -- found
-        # live it made things *worse*: a real Studio subscription that the
-        # customer_id-only query at least sometimes surfaced came back
-        # completely empty with both params combined. Reverted; this
-        # endpoint's real filtering behavior is still unverified (PG-147),
-        # don't guess at it again without a confirmed response to compare
-        # against.
-        data = _get(f"{base_url}/v1/subscriptions/search?customer_id={customer_id}", api_key)
-        items = [
-            item for item in data.get("items", [])
-            if _creem_item_belongs_to_customer(item, customer_id)
-        ]
-        if sandbox:
-            for item in items:
-                item["_sandbox"] = True
-        return items
-    except CreemAccessError:
-        return []
-
-
-def _creem_fetch_transactions(customer_id: str, api_key: str, base_url: str, sandbox: bool) -> list:
-    from payglue_backend.authn.creem_access import CreemAccessError, _get
-
-    # Page 1 -- unchanged, confirmed-working request. Found live: with
-    # enough transactions across the whole PayGlue Creem account, a real,
-    # older transaction for this customer can simply not be on it
-    # (PG-147/PG-149's "single unfiltered page" issue). Rather than modify
-    # this call itself again after the &customer= attempt made things
-    # *worse* live, page 2+ are ADDITIVE, best-effort requests merged in --
-    # if the "page" param name/pagination style guessed here is wrong, the
-    # extra calls just return nothing new or error (caught), and page 1's
-    # already-working results are untouched either way.
-    try:
-        data = _get(f"{base_url}/v1/transactions/search?customer_id={customer_id}", api_key)
-    except CreemAccessError:
-        return []
-
-    items = list(data.get("items", []))
-    seen_ids = {item.get("id") for item in items}
-    for page in range(2, 6):
-        try:
-            page_data = _get(
-                f"{base_url}/v1/transactions/search?customer_id={customer_id}&page={page}", api_key
-            )
-        except CreemAccessError:
-            break
-        page_items = page_data.get("items", [])
-        if not page_items:
-            break
-        new_items = [item for item in page_items if item.get("id") not in seen_ids]
-        if not new_items:
-            break
-        items.extend(new_items)
-        seen_ids.update(item.get("id") for item in new_items)
-
-    filtered = [item for item in items if _creem_item_belongs_to_customer(item, customer_id)]
-    if sandbox:
-        for item in filtered:
-            item["_sandbox"] = True
-    return filtered
-
-
-def _creem_customer_slots(email: str) -> list[tuple[str, str, str, bool]]:
-    """For each configured Creem API key (live, sandbox) that has a customer
-    matching `email`, returns (customer_id, api_key, base_url, sandbox)."""
-    from django.conf import settings
-    from payglue_backend.authn.creem_access import (
-        CREEM_API_BASE,
-        CREEM_TEST_API_BASE,
-        resolve_customer_id_by_email,
-    )
-
-    slots: list[tuple[str, str, str, bool]] = []
-    for api_key, base_url, sandbox in (
-        (settings.CREEM_API_KEY, CREEM_API_BASE, False),
-        (settings.CREEM_SANDBOX_API_KEY, CREEM_TEST_API_BASE, True),
-    ):
-        if not api_key:
-            continue
-        customer_id = resolve_customer_id_by_email(email, api_key, sandbox=sandbox)
-        if customer_id:
-            slots.append((customer_id, api_key, base_url, sandbox))
-    return slots
-
-
-def _creem_current_subscription_id(user_profile: UserProfile) -> str | None:
-    """Best-effort ID of the user's currently active Creem subscription, if
-    any -- used to tag a new dashboard-upgrade checkout so the webhook can
-    cancel this old subscription once the new one is confirmed (PG-150
-    follow-up: switching plans must not leave the old subscription running
-    and billing in parallel with the new one).
-
-    Found live: BillingAccount.creem_subscription_id only ever tracks the
-    MOST RECENTLY purchased subscription, not necessarily a still-active
-    one -- once that one gets cancelled (e.g. via the Danger Zone), the
-    direct lookup keeps returning it (now dead) instead of falling through
-    to the search that would find an older, still-active subscription
-    predating PG-142 (never recorded at all). Must check status here, not
-    just "was something found by ID"."""
-    direct = _creem_active_subscription_for_user(user_profile)
-    if direct is not None:
-        sub, *_rest = direct
-        if sub.get("status") in {"active", "trialing"}:
-            subscription_id = sub.get("id")
-            return str(subscription_id) if subscription_id else None
-
-    for customer_id, api_key, base_url, sandbox in _creem_customer_slots(user_profile.email):
-        for sub in _creem_fetch_subscriptions(customer_id, api_key, base_url, sandbox):
-            if sub.get("status") in {"active", "trialing"}:
-                subscription_id = sub.get("id")
-                return str(subscription_id) if subscription_id else None
-    return None
-
-
-def _creem_active_subscription_for_user(user_profile: UserProfile) -> tuple[dict, str, str, bool] | None:
-    """Preferred lookup: fetch the user's subscription directly by the ID
-    stored on their BillingAccount (set by the checkout.completed webhook,
-    PG-142), instead of the unreliable unfiltered/paginated search. Returns
-    (subscription, api_key, base_url, sandbox), or None if there's no
-    stored subscription_id yet (legacy accounts) or the lookup fails."""
-    from django.conf import settings
-    from payglue_backend.authn.creem_access import CREEM_API_BASE, CREEM_TEST_API_BASE
-
-    billing_account = getattr(user_profile, "billing_account", None)
-    subscription_id = getattr(billing_account, "creem_subscription_id", "") if billing_account else ""
-    if not subscription_id:
-        return None
-
-    for api_key, base_url, sandbox in (
-        (settings.CREEM_API_KEY, CREEM_API_BASE, False),
-        (settings.CREEM_SANDBOX_API_KEY, CREEM_TEST_API_BASE, True),
-    ):
-        if not api_key:
-            continue
-        sub = _creem_fetch_subscription_by_id(subscription_id, api_key, base_url, sandbox)
-        if sub:
-            return sub, api_key, base_url, sandbox
-    return None
-
-
-def _creem_raw_subscription_status(account: BillingAccount) -> str | None:
-    """PG-190: unlike _creem_active_subscription_for_user, does NOT filter
-    for active/trialing -- returns whatever raw status Creem reports for
-    this account's stored subscription id, including terminal values like
-    "canceled". Used only once _creem_subscription_for_switch has already
-    stopped finding an active/trialing subscription for this account, to
-    tell a confirmed cancellation apart from an ambiguous one (payment
-    retry, temporary Creem-side pause, or the fetch itself failing --
-    _creem_fetch_subscription_by_id collapses all of those to None the same
-    way it collapses a genuine 404). Returns None on any failure -- callers
-    must treat that as "unclear", never as "confirmed canceled"."""
-    from django.conf import settings
-    from payglue_backend.authn.creem_access import CREEM_API_BASE, CREEM_TEST_API_BASE
-
-    subscription_id = account.creem_subscription_id
-    if not subscription_id:
-        return None
-
-    for api_key, base_url, sandbox in (
-        (settings.CREEM_API_KEY, CREEM_API_BASE, False),
-        (settings.CREEM_SANDBOX_API_KEY, CREEM_TEST_API_BASE, True),
-    ):
-        if not api_key:
-            continue
-        sub = _creem_fetch_subscription_by_id(subscription_id, api_key, base_url, sandbox)
-        if sub:
-            status = sub.get("status")
-            return str(status) if status else None
-    return None
-
-
-def _creem_subscription_for_switch(user_profile: UserProfile) -> tuple[dict, str, str, bool] | None:
-    """Like _creem_active_subscription_for_user, but also falls back to the
-    email-based search when BillingAccount.creem_subscription_id isn't
-    populated yet.
-
-    Found live (PG-141 test): a customer's very first Creem purchase never
-    goes through the dashboard_upgrade webhook branch that sets
-    creem_subscription_id -- only a later in-dashboard switch does. Without
-    this fallback, that first switch wrongly concluded "no existing
-    subscription" and created a second, parallel checkout instead of
-    swapping in place, leaving both subscriptions alive and un-cancelled
-    (the search-based safety net in _creem_current_subscription_id can miss
-    it too -- see its docstring, PG-147/PG-149).
-
-    Also falls through when the direct-by-ID result exists but is no longer
-    active/trialing (e.g. cancelled via the Danger Zone) -- same "stale
-    stored ID" case _creem_current_subscription_id already guards against.
-
-    Found live (PG-141 test): the search fallback itself can come back
-    completely empty for a real, active subscription -- not just wrong-page,
-    genuinely zero results -- exactly the failure mode PG-147/PG-149's
-    docstring already warned about. /v1/transactions/search is reliably
-    customer-scoped (also confirmed live, PG-149 -- see BillingView.vue's
-    recurringSource): a recurring transaction carries the subscription's id,
-    which can then be fetched directly and reliably by id."""
-    direct = _creem_active_subscription_for_user(user_profile)
-    if direct is not None:
-        sub, *_rest = direct
-        if sub.get("status") in {"active", "trialing"}:
-            return direct
-
-    for customer_id, api_key, base_url, sandbox in _creem_customer_slots(user_profile.email):
-        for sub in _creem_fetch_subscriptions(customer_id, api_key, base_url, sandbox):
-            if sub.get("status") in {"active", "trialing"}:
-                return sub, api_key, base_url, sandbox
-
-    for customer_id, api_key, base_url, sandbox in _creem_customer_slots(user_profile.email):
-        for txn in _creem_fetch_transactions(customer_id, api_key, base_url, sandbox):
-            subscription_ref = txn.get("subscription")
-            subscription_id = (
-                subscription_ref.get("id") if isinstance(subscription_ref, dict) else subscription_ref
-            )
-            if not subscription_id:
-                continue
-            sub = _creem_fetch_subscription_by_id(str(subscription_id), api_key, base_url, sandbox)
-            if sub and sub.get("status") in {"active", "trialing"}:
-                return sub, api_key, base_url, sandbox
-    return None
-
-
-def _sync_founding_placeholder_plan(billing_account: BillingAccount | None, sub: dict) -> str:
-    """Self-heals a brand-new BillingAccount's safe "founding" placeholder
-    (see TenantCreateSerializer -- no live Creem lookup happens at signup
-    time) to what the owner actually subscribed to, the first time we
-    genuinely see it. Only ever touches "founding" -- a real legacy Founding
-    Member with no matching subscription simply won't have one to find here,
-    so this can't misfire and overwrite a real plan with a wrong guess.
-    Piggybacks on CreemSubscriptionView's existing API call rather than
-    making a new one.
-
-    Returns a short reason string for the caller to log/inspect if needed --
-    not currently surfaced anywhere; was temporarily exposed as a
-    _debug_plan_sync field on CreemSubscriptionView's response while
-    root-causing this live (PG-141 test), since logger.info() calls from
-    request-handling code weren't showing up in Railway's log capture."""
-    if billing_account is None:
-        return "no_billing_account"
-    if billing_account.plan.key != "founding":
-        return f"plan_already_{billing_account.plan.key}"
-    if sub.get("status") not in {"active", "trialing"}:
-        return f"subscription_status_{sub.get('status')!r}"
-    # Per Creem's schema, subscription.product is `oneOf: ProductEntity |
-    # string` -- but isn't guaranteed to be populated on every response
-    # shape. items[].product_id is the other, always-string source for the
-    # same information (already relied on elsewhere for the in-place swap's
-    # item_id lookup) -- try both rather than assume one is always there.
-    product = sub.get("product")
-    product_id = product.get("id") if isinstance(product, dict) else product
-    if not product_id:
-        items = sub.get("items")
-        if isinstance(items, list) and items and isinstance(items[0], dict):
-            product_id = items[0].get("product_id")
-    if not product_id:
-        return f"no_product_id_on_subscription:{sub!r}"
-    plan = Plan.objects.filter(
-        Q(creem_product_id=product_id) | Q(creem_product_id_annual=product_id)
-    ).first()
-    if plan is None:
-        return f"product_id_{product_id!r}_matched_no_plan"
-    if plan.key == billing_account.plan.key:
-        return f"already_{plan.key}"
-    billing_account.plan = plan
-    billing_account.save(update_fields=["plan", "updated_at"])
-    return f"healed_founding_to_{plan.key}"
-
-
-class CreemSubscriptionView(_PolarBaseMixin, APIView):
-    """PayGlue's own Creem subscription for the logged-in user (Founding
-    Member / future Solo-Studio-Agency) -- not the tenant's own connected
-    Creem provider (that's GOGU-135, a separate concern)."""
-
-    def get(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        from payglue_backend.authn.creem_access import generate_customer_portal_link
-
-        billing_account = getattr(request.user_profile, "billing_account", None)
-
-        # Three-tier lookup (direct-by-id, customer search, transaction ->
-        # subscription-by-id) -- see _creem_subscription_for_switch's
-        # docstring. Found live (PG-141 test): the customer search alone can
-        # come back completely empty for a real, active subscription.
-        found = _creem_subscription_for_switch(request.user_profile)
-        if found is not None:
-            sub, api_key, _base_url, sandbox = found
-            _sync_founding_placeholder_plan(billing_account, sub)
-            customer = sub.get("customer")
-            customer_id = customer.get("id") if isinstance(customer, dict) else customer
-            portal_link = (
-                generate_customer_portal_link(customer_id, api_key, sandbox=sandbox) if customer_id else None
-            )
-            return Response({"subscriptions": [sub], "portal_link": portal_link})
-
-        # Nothing active/trialing found via any tier -- still surface
-        # whatever raw (e.g. cancelled) subscriptions the customer search
-        # itself returns, for historical display.
-        subscriptions: list = []
-        portal_link: str | None = None
-        for customer_id, api_key, base_url, sandbox in _creem_customer_slots(request.user_profile.email):
-            subscriptions += _creem_fetch_subscriptions(customer_id, api_key, base_url, sandbox)
-            if portal_link is None:
-                portal_link = generate_customer_portal_link(customer_id, api_key, sandbox=sandbox)
-
-        return Response({"subscriptions": subscriptions, "portal_link": portal_link})
-
-
-class CreemInvoicesView(_PolarBaseMixin, APIView):
-    """PayGlue's own Creem invoice/transaction history -- always attempts a
-    real list, but a resolvable portal_link is included regardless so the
-    frontend has a working fallback if the list itself can't be fetched."""
-
-    def get(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        from payglue_backend.authn.creem_access import generate_customer_portal_link
-
-        invoices: list = []
-        portal_link: str | None = None
-        for customer_id, api_key, base_url, sandbox in _creem_customer_slots(request.user_profile.email):
-            invoices += _creem_fetch_transactions(customer_id, api_key, base_url, sandbox)
-            if portal_link is None:
-                portal_link = generate_customer_portal_link(customer_id, api_key, sandbox=sandbox)
-
-        invoices.sort(key=lambda x: x.get("created_at", 0), reverse=True)
-        return Response({"invoices": invoices, "portal_link": portal_link})
-
-
-class CreemCancelSubscriptionView(_PolarBaseMixin, APIView):
-    """Cancels PayGlue's own Creem subscription for the logged-in user,
-    scheduled for the end of the current billing period rather than
-    immediately -- they keep access through what they've already paid for.
-    Write access is owner/billing_admin only via _PolarBaseMixin's
-    permission_classes (BillingReadBillingAdminOrOwnerWrite)."""
-
-    def post(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        from payglue_backend.authn.creem_access import CreemAccessError, cancel_subscription
-
-        # Three-tier lookup (direct-by-id, customer search, transaction ->
-        # subscription-by-id) -- see _creem_subscription_for_switch's
-        # docstring. Found live (PG-141 test): this view still had its own
-        # older two-tier copy of this logic (missing the transaction
-        # fallback added to CreemSubscriptionView/the switch endpoint),
-        # so it 404'd on exactly the same real subscription those two
-        # could already find.
-        found = _creem_subscription_for_switch(request.user_profile)
-        if found is None:
-            return Response({"detail": "No active subscription found."}, status=status.HTTP_404_NOT_FOUND)
-
-        sub, api_key, _base_url, sandbox = found
-        subscription_id = sub.get("id")
-        if not subscription_id:
-            return Response({"detail": "No active subscription found."}, status=status.HTTP_404_NOT_FOUND)
-
-        try:
-            result = cancel_subscription(str(subscription_id), api_key, sandbox=sandbox)
-        except CreemAccessError as exc:
-            # Cloudflare replaces any 502 from the origin with its own
-            # generic interstitial regardless of body content (found live
-            # debugging PG-150's plan-switch 502) -- 400 is a real
-            # client-facing status Cloudflare passes through, so the actual
-            # Creem error text reaches the frontend.
-            logger.warning("Creem rejected subscription cancel for %s: %s", subscription_id, exc)
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(result)
-
-
-# Only these hosts may be used as a checkout success_url -- it's attacker
-# input in principle (POST body), so an unchecked value would be an open
-# redirect via Creem's own hosted checkout page.
-# Loopback only by default. Any real host has to come from PUBLIC_APP_BASE_URL
-# plus CHECKOUT_RETURN_HOSTS, because a baked-in list means a self-hosted
-# install cannot complete a checkout at all while ours sits in the public
-# source as a ready-made redirect target (PG-238).
-def _allowed_return_hosts() -> set[str]:
-    hosts = {"localhost", "127.0.0.1"}
-    configured = app_host()
-    if configured:
-        hosts.add(configured)
-    hosts.update(
-        h.strip().lower()
-        for h in getattr(settings, "CHECKOUT_RETURN_HOSTS", "").split(",")
-        if h.strip()
-    )
-    return hosts
-
-
-class CreemCheckoutSessionView(_PolarBaseMixin, APIView):
-    """Creates a Creem checkout session for PayGlue's own Solo/Studio/Agency
-    plans, initiated from inside the dashboard (PG-150) rather than the
-    public landing page. Unlike the landing page's static VITE_CREEM_CHECKOUT_*
-    links, this calls Creem's API directly so the success_url can point back
-    to the dashboard instead of the public signup page -- no extra Creem
-    products needed, since success_url is per-session, not per-product."""
-
-    def post(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            self._require_tenant_context(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        return start_plan_checkout(request, support_path=f"/t/{tenant_slug}/support")
-
-
-class AccountPlanCheckoutView(APIView):
-    """PG-298: the same checkout as CreemCheckoutSessionView, without a tenant
-    in the path. An account whose subscription lapsed has every workspace
-    paused, and the tenant middleware answers 404 for a paused workspace, so
-    the tenant-scoped endpoint is out of reach exactly when it is needed.
-    Only the account owner may use it: there is no membership to check
-    without a tenant, and the BillingAccount belongs to one person."""
-
-    authentication_classes = [SupabaseBearerAuthentication]
-    permission_classes: list[type] = []
-
-    def post(self, request: Request) -> Response:
-        profile = getattr(request, "user_profile", None)
-        billing_account = getattr(profile, "billing_account", None) if profile is not None else None
-        if billing_account is None or billing_account.owner_id != profile.id:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        return start_plan_checkout(request, support_path="/tenant/select")
-
-
-def start_plan_checkout(request: Request, support_path: str) -> Response:
-    """Switches the caller's Creem subscription in place, or starts a new
-    checkout when there is none alive. Shared by the tenant-scoped and the
-    account-scoped endpoint above; `support_path` only feeds the one error
-    message that points the customer at support."""
-    from django.conf import settings
-
-    plan_key = request.data.get("plan_key")
-    interval = request.data.get("interval", "monthly")
-    return_url = request.data.get("return_url")
-
-    if plan_key not in {"solo", "studio", "agency"}:
-        return Response({"detail": "Invalid plan_key."}, status=status.HTTP_400_BAD_REQUEST)
-    if interval not in {"monthly", "annual"}:
-        return Response({"detail": "Invalid interval."}, status=status.HTTP_400_BAD_REQUEST)
-    if not return_url or parse.urlparse(return_url).hostname not in _allowed_return_hosts():
-        return Response({"detail": "Invalid return_url."}, status=status.HTTP_400_BAD_REQUEST)
-
-    plan = Plan.objects.filter(key=plan_key).first()
-    if plan is None:
-        return Response({"detail": "Plan not found."}, status=status.HTTP_404_NOT_FOUND)
-    product_id = plan.creem_product_id_annual if interval == "annual" else plan.creem_product_id
-    if not product_id:
-        return Response(
-            {"detail": "This plan isn't purchasable yet."}, status=status.HTTP_400_BAD_REQUEST
-        )
-
-    api_key = getattr(settings, "CREEM_API_KEY", "")
-    if not api_key:
-        return Response(
-            {"detail": "Checkout isn't configured."}, status=status.HTTP_503_SERVICE_UNAVAILABLE
-        )
-
-    from payglue_backend.authn.creem_access import (
-        CREEM_API_BASE,
-        CreemAccessError,
-        _post,
-        update_subscription_product,
-    )
-
-    billing_account = getattr(request.user_profile, "billing_account", None)
-
-    # Already on a subscription? Switch it in place -- Creem prorates
-    # correctly (credits/charges the difference) and there's never a
-    # second subscription to accidentally leave running and billing in
-    # parallel (found live: a plain new-checkout-per-switch approach did
-    # exactly that). Only a genuinely first-ever subscription purchase
-    # (no active subscription found at all) falls through to creating a
-    # new checkout session below. Uses the direct-or-search fallback
-    # (not just the direct ID lookup) since a first-ever purchase never
-    # populates creem_subscription_id -- see _creem_subscription_for_switch.
-    direct = _creem_subscription_for_switch(request.user_profile)
-    if direct is not None:
-        existing_sub, existing_api_key, _existing_base_url, existing_sandbox = direct
-        existing_sub_id = existing_sub.get("id")
-        if existing_sub_id and existing_sub.get("status") in {"active", "trialing"}:
-            existing_items = existing_sub.get("items")
-            existing_item_id = (
-                existing_items[0].get("id")
-                if isinstance(existing_items, list) and existing_items and isinstance(existing_items[0], dict)
-                else None
-            )
-            logger.info(
-                "Switching subscription %s to product %s (item_id=%s, sandbox=%s)",
-                existing_sub_id, product_id, existing_item_id, existing_sandbox,
-            )
-            try:
-                updated = update_subscription_product(
-                    str(existing_sub_id),
-                    existing_api_key,
-                    product_id,
-                    sandbox=existing_sandbox,
-                    item_id=str(existing_item_id) if existing_item_id else None,
-                )
-                logger.info("Creem update_subscription_product call returned successfully")
-                if billing_account is not None:
-                    billing_account.plan = plan
-                    update_fields = ["plan", "updated_at"]
-                    # Always sync (not just backfill-if-empty) so the next
-                    # switch takes the fast, reliable direct-by-ID path
-                    # instead of needing this fallback search again --
-                    # also self-heals a stale/dead stored ID (e.g. a
-                    # subscription cancelled via the Danger Zone) to the
-                    # real active one this swap just used.
-                    if str(existing_sub_id) != billing_account.creem_subscription_id:
-                        billing_account.creem_subscription_id = str(existing_sub_id)
-                        update_fields.append("creem_subscription_id")
-                    existing_customer = existing_sub.get("customer")
-                    existing_customer_id = (
-                        existing_customer.get("id")
-                        if isinstance(existing_customer, dict)
-                        else existing_customer
-                    )
-                    if existing_customer_id and str(existing_customer_id) != billing_account.creem_customer_id:
-                        billing_account.creem_customer_id = str(existing_customer_id)
-                        update_fields.append("creem_customer_id")
-                    billing_account.save(update_fields=update_fields)
-                response_body = {"updated": True, "subscription": updated}
-            except CreemAccessError as exc:
-                # Found live: Django returned a clean 502 here with a
-                # real JSON detail body, but Cloudflare replaces *any*
-                # 502 from the origin with its own generic interstitial
-                # ("invalid or incomplete response") regardless of the
-                # body -- the actual Creem error never reached the
-                # frontend. 400 is a status Cloudflare passes through.
-                logger.warning(
-                    "Creem rejected subscription update for %s -> %s: %s", existing_sub_id, product_id, exc
-                )
-                # Creem refuses any in-place item swap while a discount
-                # is active on the subscription, and there's nothing the
-                # customer can do about that from our dashboard -- they
-                # can only cancel or pause, not remove a coupon. Give
-                # them that actionable guidance instead of the raw API
-                # error text.
-                if "discount is active" in str(exc).lower():
-                    return Response(
-                        {
-                            "detail": (
-                                "This subscription has an active discount, which Creem does not allow "
-                                "changing in place. Please cancel your current plan first, then "
-                                "subscribe to the new plan separately."
-                            )
-                        },
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-                # Found live: Creem refuses any in-place item swap while
-                # a subscription is still "trialing" (only "active",
-                # i.e. already billing, can be modified) -- there's
-                # nothing the customer can do about that from our
-                # dashboard either, and "cancel and start a new
-                # subscription yourself" is a rough, easy-to-get-wrong
-                # self-serve path for a real customer to be told to do
-                # solo. Point them at support instead.
-                if "must be active" in str(exc).lower():
-                    return Response(
-                        {
-                            "detail": (
-                                "This subscription is still in its trial period, and Creem doesn't allow "
-                                "changing plans until the trial ends and billing begins. If you need to "
-                                "switch sooner, get in touch via Support "
-                                f"({app_url(support_path)}) and we'll sort it out."
-                            )
-                        },
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-                return Response(
-                    {"detail": f"Could not switch plan: {exc}"}, status=status.HTTP_400_BAD_REQUEST
-                )
-            except Exception:
-                # Widened deliberately: found live that a narrower
-                # try/except around only the Creem API call left the
-                # subsequent billing_account.save()/Response(...)
-                # construction unprotected -- whatever crashed there
-                # surfaced as a bare Cloudflare 502 with zero trace on
-                # our end instead of this logged, controlled response.
-                logger.exception(
-                    "Unexpected error switching subscription %s to product %s", existing_sub_id, product_id
-                )
-                return Response(
-                    {"detail": "Could not switch plan due to an unexpected error."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            return Response(response_body)
-
-    # No existing subscription -- first-ever purchase, needs a real
-    # checkout. Tag the current subscription (if any, from the less
-    # reliable fallback lookup) so the webhook cancels it once this new
-    # one is confirmed, as a safety net -- see PG-150 follow-up.
-    previous_subscription_id = _creem_current_subscription_id(request.user_profile)
-    metadata = dashboard_checkout_metadata(
-        billing_account.id if billing_account else None,
-        previous_subscription_id or None,
-        product_id=product_id,
-    )
-
-    try:
-        data = _post(
-            f"{CREEM_API_BASE}/v1/checkouts",
-            api_key,
-            {
-                "product_id": product_id,
-                "success_url": return_url,
-                "customer": {"email": request.user_profile.email},
-                "metadata": metadata,
-            },
-        )
-    except CreemAccessError as exc:
-        logger.warning("Creem rejected checkout session creation for product %s: %s", product_id, exc)
-        return Response(
-            {"detail": f"Could not start checkout: {exc}"}, status=status.HTTP_400_BAD_REQUEST
-        )
-
-    checkout_url = data.get("checkout_url")
-    if not checkout_url:
-        return Response({"detail": "Checkout session had no URL."}, status=status.HTTP_400_BAD_REQUEST)
-    return Response({"checkout_url": checkout_url})
 
 
 def _remember_polar_sandbox(tenant_slug: str, is_sandbox: bool) -> None:
@@ -2405,95 +1395,3 @@ class PatreonProductsView(_PolarBaseMixin, APIView):
         return Response({"products": products, "has_token": True})
 
 
-class SupportRequestView(APIView):
-    """Open a support request, and list the ones this publication has open.
-
-    Any member can write in, because "I cannot do X" is exactly the sort of
-    thing that comes from somebody who is not the owner.
-    """
-
-    authentication_classes = [SupabaseBearerAuthentication]
-    permission_classes = [HasUserProfile]
-
-    MAX_MESSAGE = 5000
-    # Fits one line in the dashboard list and an email subject without a cut.
-    MAX_SUBJECT = 120
-
-    def _tenant(self, request: Request, tenant_slug: str) -> Tenant:
-        tenant_ctx = getattr(request, "tenant_ctx", None)
-        if (
-            not isinstance(tenant_ctx, TenantContext)
-            or tenant_ctx.tenant_slug != tenant_slug
-        ):
-            raise Tenant.DoesNotExist
-        return Tenant.objects.get(id=tenant_ctx.tenant_id, slug=tenant_slug)
-
-    def get(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            tenant = self._tenant(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        requests = list(tenant.support_requests.all()[:20])
-        support.sync_statuses(requests)
-        return Response({"requests": SupportRequestSerializer(requests, many=True).data})
-
-    def post(self, request: Request, tenant_slug: str) -> Response:
-        try:
-            tenant = self._tenant(request, tenant_slug)
-        except Tenant.DoesNotExist:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        message = str(request.data.get("message") or "").strip()
-        if not message:
-            return Response(
-                {"detail": "A message is required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        profile = getattr(request, "user_profile", None)
-        account_email = getattr(profile, "email", "") or ""
-        # The address in the form wins, because a field that looks like an
-        # input and changes nothing is worse than no field. Somebody writing
-        # from a shared account, or wanting the answer at a different address,
-        # is the ordinary case and used to be silently overruled.
-        #
-        # The price is that an authenticated person could route our reply
-        # somewhere else, so the signed-in address travels along and lands on
-        # the ticket. A mismatch is then visible instead of invisible.
-        email = str(request.data.get("email") or "").strip() or account_email
-        if not email:
-            return Response(
-                {"detail": "No email address on file."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        # Checked at the door, because everything downstream trusts it. One
-        # stray comma took out the confirmation, our own internal notice (the
-        # address rides along in Reply-To) and the reply route on the ticket, all
-        # from a request that looked accepted. Better to say so while the
-        # customer still has the form open.
-        try:
-            validate_email(email)
-        except DjangoValidationError:
-            return Response(
-                {"detail": "That does not look like an email address."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        topic = str(request.data.get("topic") or "")
-        if topic not in support.TOPIC_LABELS:
-            topic = ""
-
-        support_request = support.create_support_request(
-            tenant=tenant,
-            email=email,
-            name=str(request.data.get("name") or "")[:200],
-            topic=topic,
-            subject=str(request.data.get("subject") or "").strip()[: self.MAX_SUBJECT],
-            message=message[: self.MAX_MESSAGE],
-            account_email=account_email,
-        )
-        return Response(
-            {"request": SupportRequestSerializer(support_request).data},
-            status=status.HTTP_201_CREATED,
-        )

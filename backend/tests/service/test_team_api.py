@@ -1,6 +1,10 @@
 from dataclasses import dataclass
 
+import re
+from unittest import mock
+
 import pytest
+from django.core import mail
 from django.test import Client
 
 from payglue_backend.tenants.models import Tenant, TenantMembership, UserProfile
@@ -217,106 +221,90 @@ def test_team_api_returns_400_on_email_uid_conflict_in_create(
     assert response.status_code == 400
 
 
-def test_team_api_invites_a_brand_new_account_by_email(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Adding someone by email who has no PayGlue account yet provisions
-    them a Supabase account + UserProfile and sends them a sign-in link,
-    instead of failing with 'User profile for email was not found'."""
-    client = Client()
-    headers, _ = _auth_headers(
-        monkeypatch,
-        role=TenantMembership.Role.OWNER,
-        uid_suffix="owner-invite",
-    )
-
-    invited_emails = []
-
-    def _fake_invite(email: str) -> str:
-        invited_emails.append(email)
-        return "supabase-new-user-id"
-
-    monkeypatch.setattr(
-        "payglue_backend.tenants.supabase_admin.invite_supabase_user", _fake_invite
-    )
-
-    response = client.post(
+def _add(client: Client, email: str, headers: dict[str, str]):
+    return client.post(
         "/t/tenant-a/api/v1/team",
-        data={"email": "brandnew@example.com", "role": TenantMembership.Role.ADMIN},
+        data={"email": email, "role": TenantMembership.Role.ADMIN},
         content_type="application/json",
         **headers,
     )
 
-    assert response.status_code == 201
-    body = response.json()
-    assert body["invited_new_account"] is True
-    assert invited_emails == ["brandnew@example.com"]
-    assert UserProfile.objects.filter(
-        email="brandnew@example.com", firebase_uid="supabase-new-user-id"
-    ).exists()
+
+def test_inviting_a_new_address_creates_the_account_and_mails_a_link(
+    monkeypatch: pytest.MonkeyPatch, settings
+) -> None:
+    settings.PUBLIC_APP_BASE_URL = "https://payglue.example.com"
+    client = Client()
+    headers, _ = _auth_headers(monkeypatch, role=TenantMembership.Role.OWNER, uid_suffix="owner")
+
+    response = _add(client, "BrandNew@example.com", headers)
+
+    assert response.status_code == 201, response.content
+    assert response.json()["invited_new_account"] is True
     assert TenantMembership.objects.filter(
         tenant__slug="tenant-a", user_profile__email="brandnew@example.com"
     ).exists()
 
+    # The link goes to the invited person and to nobody else, the inviter
+    # included: with it they could set the password of somebody else's account.
+    assert [m.to for m in mail.outbox] == [["brandnew@example.com"]]
+    link = re.search(r"/auth/reset\?id=([\w-]+)&token=([\w-]+)", mail.outbox[0].body)
+    assert link is not None
+    assert link.group(2) not in response.content.decode()
 
-def test_team_api_does_not_reinvite_existing_account(
+    password = "their-own-password-7"
+    confirmed = client.post(
+        "/api/v1/auth/local/password/reset/confirm",
+        data={"id": link.group(1), "token": link.group(2), "new_password": password},
+        content_type="application/json",
+    )
+    assert confirmed.status_code == 200, confirmed.content
+    signed_in = client.post(
+        "/api/v1/auth/local/token",
+        data={"email": "brandnew@example.com", "password": password},
+        content_type="application/json",
+    )
+    assert signed_in.status_code == 200
+
+
+def test_an_existing_account_is_added_without_an_invitation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client = Client()
-    headers, _ = _auth_headers(
-        monkeypatch,
-        role=TenantMembership.Role.OWNER,
-        uid_suffix="owner-existing",
-    )
+    headers, _ = _auth_headers(monkeypatch, role=TenantMembership.Role.OWNER, uid_suffix="owner")
     UserProfile.objects.create(firebase_uid="uid-known", email="known@example.com")
 
-    def _fail_if_called(email: str) -> str:
-        raise AssertionError("invite_supabase_user should not be called for an existing account")
-
-    monkeypatch.setattr(
-        "payglue_backend.tenants.supabase_admin.invite_supabase_user", _fail_if_called
-    )
-
-    response = client.post(
-        "/t/tenant-a/api/v1/team",
-        data={"email": "known@example.com", "role": TenantMembership.Role.ADMIN},
-        content_type="application/json",
-        **headers,
-    )
+    response = _add(client, "Known@example.com", headers)
 
     assert response.status_code == 201
     assert response.json()["invited_new_account"] is False
+    assert mail.outbox == []
 
 
-def test_team_api_surfaces_supabase_invite_error_as_400(
-    monkeypatch: pytest.MonkeyPatch,
+def test_an_invitation_that_cannot_be_sent_leaves_nothing_behind(
+    monkeypatch: pytest.MonkeyPatch, settings
 ) -> None:
-    """A failed Supabase invite must surface as 400 (with the real reason), NOT
-    502 -- Cloudflare swallows any origin 502 behind its own opaque interstitial,
-    which left the admin unable to add members with no idea why (found live: an
-    invalid/undeliverable invitee address)."""
-    from payglue_backend.tenants.supabase_admin import SupabaseAdminError
+    settings.PUBLIC_APP_BASE_URL = "https://payglue.example.com"
+    headers, _ = _auth_headers(monkeypatch, role=TenantMembership.Role.OWNER, uid_suffix="owner")
 
-    client = Client()
-    headers, _ = _auth_headers(
-        monkeypatch,
-        role=TenantMembership.Role.OWNER,
-        uid_suffix="owner-supabase-down",
-    )
-
-    def _raise(email: str) -> str:
-        raise SupabaseAdminError("Supabase admin API 422: email address is invalid")
-
-    monkeypatch.setattr(
-        "payglue_backend.tenants.supabase_admin.invite_supabase_user", _raise
-    )
-
-    response = client.post(
-        "/t/tenant-a/api/v1/team",
-        data={"email": "willfail@example.com", "role": TenantMembership.Role.ADMIN},
-        content_type="application/json",
-        **headers,
-    )
+    with mock.patch(
+        "payglue_backend.authn.lifecycle_emails._send_branded", side_effect=OSError("no mail server")
+    ):
+        response = _add(Client(), "brandnew@example.com", headers)
 
     assert response.status_code == 400
-    assert "email address is invalid" in response.json()["detail"]
+    assert "mail settings" in response.json()["detail"]
+    assert not UserProfile.objects.filter(email="brandnew@example.com").exists()
+
+
+def test_an_invitation_needs_the_address_of_the_dashboard(
+    monkeypatch: pytest.MonkeyPatch, settings
+) -> None:
+    settings.PUBLIC_APP_BASE_URL = ""
+    headers, _ = _auth_headers(monkeypatch, role=TenantMembership.Role.OWNER, uid_suffix="owner")
+
+    response = _add(Client(), "brandnew@example.com", headers)
+
+    assert response.status_code == 400
+    assert "PUBLIC_APP_BASE_URL" in response.json()["detail"]
+    assert not UserProfile.objects.filter(email="brandnew@example.com").exists()

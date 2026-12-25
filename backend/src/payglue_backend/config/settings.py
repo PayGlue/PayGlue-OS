@@ -191,14 +191,6 @@ WEBHOOK_ENDPOINT_TOKENS = _parse_webhook_endpoint_tokens()
 WEBHOOK_ALLOW_GLOBAL_ENDPOINT_TOKEN = (
     os.environ.get("WEBHOOK_ALLOW_GLOBAL_ENDPOINT_TOKEN", "0") == "1"
 )
-FIREBASE_AUTH_ENABLED = os.environ.get("FIREBASE_AUTH_ENABLED", "0") == "1"
-# Accounts on this server rather than in a hosted identity provider, so that
-# running this yourself does not begin with signing up somewhere else. Set it
-# to 1 and the setup wizard creates the first account; leave it off and the
-# Supabase path works exactly as before. Explicit rather than inferred from
-# whether Supabase happens to be configured: an installation must not change
-# where it looks for identities because an environment variable went missing.
-LOCAL_AUTH_ENABLED = os.environ.get("LOCAL_AUTH_ENABLED", "0") == "1"
 # Signs the tokens local accounts get. Empty means the Django secret key, which
 # is one less thing to configure, and rotating that invalidating every token is
 # the behaviour you would want anyway.
@@ -221,35 +213,6 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
-
-SUPABASE_JWT_SECRET = os.environ.get("SUPABASE_JWT_SECRET", "")
-SUPABASE_JWKS_URL = os.environ.get("SUPABASE_JWKS_URL", "")
-SUPABASE_JWKS_KEYS = os.environ.get("SUPABASE_JWKS_KEYS", "")
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
-SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-# Supabase's publishable key (sb_publishable_*), the same one the frontend
-# ships in its bundle. Needed as the `apikey` header on
-# Supabase auth calls; authorisation itself comes from the user's own JWT.
-# Deliberately not the service-role key: some Supabase endpoints grant elevated
-# behaviour based on the apikey, and a step-up check must never be one of them.
-SUPABASE_PUBLISHABLE_KEY = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
-
-# PostHog shared-dashboard URL embedded in the internal admin's Analytics
-# page (Settings > Sharing > Copy public link on the PostHog dashboard).
-# Not a secret -- it's a public, unguessable-token URL -- but kept
-# configurable via env var so it can be swapped without a deploy.
-POSTHOG_SHARED_DASHBOARD_URL = os.environ.get(
-    "POSTHOG_SHARED_DASHBOARD_URL",
-    "https://eu.posthog.com/shared/7Wwj4IIgjZ_XapnU3CAZ3-KoGdse7A",
-)
-POLAR_API_KEY = os.environ.get("POLAR_API_KEY", "")
-POLAR_ORGANIZATION_ID = os.environ.get("POLAR_ORGANIZATION_ID", "")
-POLAR_SANDBOX_API_KEY = os.environ.get("POLAR_SANDBOX_API_KEY", "")
-POLAR_SANDBOX_ORGANIZATION_ID = os.environ.get("POLAR_SANDBOX_ORGANIZATION_ID", "")
-CREEM_API_KEY = os.environ.get("CREEM_API_KEY", "")
-CREEM_SANDBOX_API_KEY = os.environ.get("CREEM_SANDBOX_API_KEY", "")
-CREEM_WEBHOOK_SECRET = os.environ.get("CREEM_WEBHOOK_SECRET", "")
-CREEM_SANDBOX_WEBHOOK_SECRET = os.environ.get("CREEM_SANDBOX_WEBHOOK_SECRET", "")
 
 # Transactional email via Resend's HTTPS API -- see PG-182/PG-202.
 # NOT SMTP: found live that Railway blocks outbound SMTP (25/465/587), so
@@ -314,31 +277,6 @@ PAYLOAD_RAW_RETENTION_DAYS = int(os.environ.get("PAYLOAD_RAW_RETENTION_DAYS", "7
 # the file is the backend they talk to.
 PUBLIC_API_BASE_URL = os.environ.get("PUBLIC_API_BASE_URL", "").strip().rstrip("/")
 PUBLIC_APP_BASE_URL = os.environ.get("PUBLIC_APP_BASE_URL", "").strip().rstrip("/")
-
-# Extra hosts accepted as a checkout return_url, on top of PUBLIC_APP_BASE_URL
-# and loopback. return_url is attacker input in principle, so an unchecked
-# value would be an open redirect through the provider's hosted checkout.
-# Comma-separated, empty by default.
-CHECKOUT_RETURN_HOSTS = os.environ.get("CHECKOUT_RETURN_HOSTS", "")
-
-# Addresses that skip the invite gate in profile_gate.resolve_profile_with_invite_gate.
-# Empty by default, on purpose: a baked-in address would give every install an
-# account that needs no invitation. Whoever wants the shortcut configures it
-# themselves, same rule as DEV_BYPASS_LICENSE_KEY below.
-DEV_BYPASS_EMAILS: set[str] = {
-    e.strip().lower()
-    for e in os.environ.get("DEV_BYPASS_EMAILS", "").split(",")
-    if e.strip()
-}
-
-# Lets any email through AccessValidateView's invite gate without a real
-# Creem/Polar purchase, for signup testing (PG-142). Unset by default --
-# only takes effect once a real secret is configured in Railway. Never
-# shipped to the frontend; the invite-code field just does a normal POST
-# to /access/validate like any other code, so a value has to be typed in
-# by someone who actually knows it, not read out of the public JS bundle.
-DEV_BYPASS_LICENSE_KEY = os.environ.get("DEV_BYPASS_LICENSE_KEY", "")
-
 
 def _parse_provider_credentials() -> dict[str, dict[str, dict[str, str]]]:
     raw = os.environ.get("PROVIDER_CREDENTIALS", "")
@@ -427,9 +365,6 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "auth_session": os.environ.get("DRF_THROTTLE_AUTH_SESSION", "60/minute"),
-        "auth_invitation_validate": os.environ.get(
-            "DRF_THROTTLE_AUTH_INVITATION_VALIDATE", "30/minute"
-        ),
         "webhook_ingest": os.environ.get("DRF_THROTTLE_WEBHOOK_INGEST", "120/minute"),
         "integration_credentials_write": os.environ.get(
             "DRF_THROTTLE_INTEGRATION_CREDENTIALS_WRITE", "30/minute"
@@ -443,9 +378,6 @@ REST_FRAMEWORK = {
         # mail-flooding lever pointed at somebody's inbox.
         "auth_step_up_request": os.environ.get("DRF_THROTTLE_AUTH_STEP_UP_REQUEST", "5/minute"),
         "auth_step_up_verify": os.environ.get("DRF_THROTTLE_AUTH_STEP_UP_VERIFY", "10/minute"),
-        "auth_mfa_backup_code_verify": os.environ.get(
-            "DRF_THROTTLE_AUTH_MFA_BACKUP_CODE_VERIFY", "10/minute"
-        ),
         # Local sign-in. The only endpoint here where guessing repeatedly
         # gets you in, so it is the tightest of the lot. The reset leg sends
         # mail and is capped harder still.
