@@ -113,8 +113,8 @@ What is different:
 - **Ports.** Everything is on port 5173, and only this machine reaches it. Port
   8000 is gone. If a reverse proxy or a webhook address points there, send it to
   5173. The addresses themselves stay the same.
-- **The database is closed.** Version 1 opened the ports of Postgres and Redis on
-  every network interface, with a well known password. If your server was
+- **The database is closed.** Up to 1.0.10 the ports of Postgres and Redis were
+  open on every network interface, with a well known password or none. If your server was
   reachable from the internet without a firewall in front of Docker, create new
   API keys in Ghost and at your payment providers, and change your password.
 - **Accounts.** Installations with Supabase sign-in: see
