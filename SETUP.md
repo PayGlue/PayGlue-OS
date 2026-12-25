@@ -74,15 +74,17 @@ link in the mail, or you set the first one on the server with the command above.
 
 ## Publications
 
-An installation runs up to three publications for free. The limit counts
-publications, nothing inside them: products, members, team and deliveries are
-not limited. An installation that already has more keeps all of them running, it
-only cannot add another one.
+An installation starts on the Community plan: up to three publications, free,
+with every feature. The limit counts publications, nothing inside them:
+products, members, team and deliveries are not limited. An installation that
+already has more keeps all of them running, it only cannot add another one.
 
-More publications need a licence. **Plans** in the dashboard has the offers, and
-the account that set up the installation can buy one or enter a key there. An
-installation at `localhost` counts as a local one and stays at three. If your
-server is reached under such an address, set `INSTALLATION_MODE=server`.
+More publications need a licence, Growth for up to 20 or Agency without a limit.
+It is the same software, so there is nothing to reinstall. **Plans** in the
+dashboard has the offers, and the account that set up the installation can buy
+one or enter a key there. An installation at `localhost` counts as a local one
+and stays at three. If your server is reached under such an address, set
+`INSTALLATION_MODE=server`.
 
 ### What leaves your server
 

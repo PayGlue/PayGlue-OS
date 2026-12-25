@@ -41,7 +41,7 @@ const lead = computed(() => {
   if (active.value) {
     return limit === null ? `${publications(used.value)} in use, no limit.` : `${used.value} of ${limit} publications in use.`
   }
-  if (used.value > free.value) return `${publications(used.value)} running. Free covers ${free.value}.`
+  if (used.value > free.value) return `${publications(used.value)} running. Community covers ${free.value}.`
   if (route.query.add && used.value === free.value) {
     return `You use ${used.value} of ${free.value} free publications. Pick a plan to add another one.`
   }
@@ -263,12 +263,12 @@ onUnmounted(() => {
           </template>
         </UiCard>
 
-        <!-- Free, and what there is beyond it -->
+        <!-- Community, and what there is beyond it -->
         <UiCard v-if="!active">
           <div class="flex items-center justify-between gap-3">
             <div>
-              <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">Free</h2>
-              <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Up to {{ free }} publications</p>
+              <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">Community</h2>
+              <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">0 €, up to {{ free }} publications</p>
             </div>
             <StatusPill v-if="!ended" tone="accent">Current plan</StatusPill>
           </div>

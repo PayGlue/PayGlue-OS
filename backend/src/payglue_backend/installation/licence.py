@@ -41,7 +41,7 @@ RETRY_LATER = timedelta(days=1)
 RETRY_ADDING = timedelta(minutes=1)
 RENEWAL_WINDOW = timedelta(days=3)
 TIMEOUT_SECONDS = 8
-# Only contacted for a licence, never by an installation on the free plan.
+# Only contacted for a licence, never by an installation on the Community plan.
 SERVICE_URL = "https://license.payglue.io"
 
 MESSAGES = {
