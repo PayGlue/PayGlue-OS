@@ -44,7 +44,7 @@ def _checkout_payload(customer_id: str, product_id: str, subscription_id: str, b
             "customer": {"id": customer_id, "email": "upgrader@example.com"},
             "product": {"id": product_id},
             "subscription": {"id": subscription_id},
-            "metadata": dashboard_checkout_metadata(billing_account_id),
+            "metadata": dashboard_checkout_metadata(billing_account_id, product_id=product_id),
         },
     }
 
@@ -119,7 +119,9 @@ def test_dashboard_upgrade_cancels_the_previous_subscription_immediately(
             "customer": {"id": "cust_123", "email": "switcher@example.com"},
             "product": {"id": studio.creem_product_id},
             "subscription": {"id": "sub_new"},
-            "metadata": dashboard_checkout_metadata(billing_account.id, "sub_old"),
+            "metadata": dashboard_checkout_metadata(
+                billing_account.id, "sub_old", product_id=studio.creem_product_id
+            ),
         },
     }
 

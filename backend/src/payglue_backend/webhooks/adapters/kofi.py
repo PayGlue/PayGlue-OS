@@ -122,6 +122,10 @@ class KofiPaymentAdapter:
             customer=CanonicalCustomer(email=str(email), external_id=data.get("from_name")),
             line_items=self._build_line_items(data, amount_minor, currency),
             status="paid",
+            # Ko-fi never announces an ending. A monthly payment noted here
+            # would count as running forever and keep access alive that another
+            # provider ends.
+            source_id=None if data.get("is_subscription_payment") else str(message_id),
         )
 
     @staticmethod

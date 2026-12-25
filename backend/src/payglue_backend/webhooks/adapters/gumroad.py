@@ -334,6 +334,10 @@ class GumroadPaymentAdapter:
                 ),
             ),
             status="paid",
+            # A membership sale without its subscription id could not be matched
+            # with its ending later on, so it stays without one.
+            source_id=str(payload.get("subscription_id") or "")
+            or (None if payload.get("recurrence") else str(sale_id)),
         )
 
     def _parse_lifecycle(
@@ -363,6 +367,7 @@ class GumroadPaymentAdapter:
                 ),
             ),
             status="canceled" if canonical_type == "subscription.canceled" else "revoked",
+            source_id=str(subscription_id),
         )
 
     def _end_date(self, value: object) -> datetime | None:

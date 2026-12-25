@@ -253,6 +253,7 @@ class DodoPaymentAdapter:
                 for pid in product_ids
             ),
             status="paid",
+            source_id=str(data.get("payment_id") or "") or None,
         )
 
     def _subscription_event(
@@ -288,6 +289,8 @@ class DodoPaymentAdapter:
                 ),
             ),
             status=str(data.get("status") or ("active" if _HANDLED[raw_type] == "subscription.active" else "expired")),
+            source_id=str(data.get("subscription_id") or "") or None,
+            names_whole_source=True,
         )
 
     @staticmethod

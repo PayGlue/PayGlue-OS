@@ -9,6 +9,8 @@
   after 90+ days is not a real scenario, so purging it in step is safe.
 - PublicAuditEvent is the per-tenant audit trail shown on the dashboard's
   Events page. Same retention window, same notice.
+- AccessSource notes which purchase a member's access rests on. A running
+  purchase has to stay, an ended one goes with the logs.
 
 The dashboard's Events page shows a matching "older than N days are
 automatically deleted" notice, so the retention window and the copy must
@@ -30,14 +32,16 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from payglue_backend.tenants.models import PublicAuditEvent
-from payglue_backend.webhooks.models import WebhookEventRecord, WebhookInboundEvent
+from payglue_backend.webhooks.models import AccessSource, WebhookEventRecord, WebhookInboundEvent
 
 # (label, model, timestamp field) -- WebhookEventRecord tracks its age on
-# started_at, the other two on created_at.
+# started_at, AccessSource on ended_at (NULL while running, so never matched),
+# the others on created_at.
 _MODELS = (
     ("Webhook inbound events", WebhookInboundEvent, "created_at"),
     ("Webhook event records (idempotency)", WebhookEventRecord, "started_at"),
     ("Public audit events", PublicAuditEvent, "created_at"),
+    ("Ended purchases", AccessSource, "ended_at"),
 )
 
 

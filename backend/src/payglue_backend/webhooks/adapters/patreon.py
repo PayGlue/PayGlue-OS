@@ -185,6 +185,8 @@ class PatreonPaymentAdapter:
                 self._tier_line_items(data) if canonical_type == _EVENT_ACTIVE else ()
             ),
             status="active" if canonical_type == _EVENT_ACTIVE else "canceled",
+            source_id=member_id,
+            names_whole_source=True,
         )
 
     @staticmethod

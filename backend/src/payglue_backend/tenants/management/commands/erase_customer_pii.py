@@ -21,13 +21,18 @@ decoded payload bytes and the JSON snapshot. Emails are distinctive enough
 that a substring match is reliable; scope with --tenant to bound the scan
 and avoid touching another tenant's identically-addressed customer.
 
+The notes about which purchase a member's access rests on (AccessSource) hold a
+keyed hash of the address and the order id. They are deleted. A later ending is
+then handled as if the purchase had never been noted.
+
 --dry-run reports how many rows would be scrubbed without changing anything.
 """
 import json
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from payglue_backend.webhooks.models import WebhookInboundEvent
+from payglue_backend.webhooks.access_sources import member_key
+from payglue_backend.webhooks.models import AccessSource, WebhookInboundEvent
 
 # Fields that may carry the end-customer's PII, and the empty value each is
 # reset to. payload_raw is a BinaryField, the snapshots are JSON/text.
@@ -93,7 +98,18 @@ class Command(BaseCommand):
             event.endpoint_metadata = meta
             event.save(update_fields=[*_SCRUB.keys(), "endpoint_metadata", "updated_at"])
 
+        slugs = [tenant] if tenant else AccessSource.objects.values_list("tenant_slug", flat=True).distinct()
+        sources = AccessSource.objects.filter(
+            member_key__in=[member_key(slug, email) for slug in slugs]
+        )
+        source_count = sources.count()
+        if source_count and not dry_run:
+            sources.delete()
+
         scope = f" for tenant '{tenant}'" if tenant else ""
+        if source_count:
+            verb = "would be deleted" if dry_run else "deleted"
+            self.stdout.write(f"Purchase notes{scope}: {source_count} {verb}.")
         if matched == 0:
             self.stdout.write(f"No event rows contained '{email}'{scope}.")
         elif dry_run:

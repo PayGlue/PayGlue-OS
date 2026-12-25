@@ -111,6 +111,44 @@ class WebhookInboundEvent(models.Model):
         ]
 
 
+class AccessSource(models.Model):
+    """Which purchase gave a member which product.
+
+    An ending is matched against this table, so it takes away only what no
+    other running purchase of the same member still pays for. The member is
+    stored as a keyed hash of the email address, never the address itself.
+    """
+
+    tenant_slug = models.CharField(max_length=64)
+    provider = models.CharField(max_length=64)
+    # The provider's subscription id, or the order id of a one-time purchase.
+    source_id = models.CharField(max_length=255)
+    member_key = models.CharField(max_length=64)
+    external_product_id = models.CharField(max_length=255)
+    entitlement_key = models.CharField(max_length=255)
+    # Paid in the provider's sandbox or test mode. Never keeps access that a
+    # real purchase paid for.
+    is_test = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    # The provider events that last granted and last ended this row. A retry
+    # is recognised by them, so an old purchase that is delivered late does
+    # not reopen what a newer event has ended.
+    granted_by_event = models.CharField(max_length=255, blank=True, default="")
+    ended_by_event = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant_slug", "provider", "source_id", "member_key", "external_product_id"],
+                name="uniq_access_source",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["tenant_slug", "member_key"], name="access_source_member_idx"),
+        ]
+
+
 class IntegrationConfig(models.Model):
     tenant_slug = models.CharField(max_length=64)
     provider_key = models.CharField(max_length=32)

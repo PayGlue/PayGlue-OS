@@ -1831,7 +1831,9 @@ def start_plan_checkout(request: Request, support_path: str) -> Response:
     # one is confirmed, as a safety net -- see PG-150 follow-up.
     previous_subscription_id = _creem_current_subscription_id(request.user_profile)
     metadata = dashboard_checkout_metadata(
-        billing_account.id if billing_account else None, previous_subscription_id or None
+        billing_account.id if billing_account else None,
+        previous_subscription_id or None,
+        product_id=product_id,
     )
 
     try:

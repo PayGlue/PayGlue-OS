@@ -519,7 +519,9 @@ def test_account_checkout_works_while_every_workspace_is_paused(monkeypatch: pyt
     assert account_resp.json()["checkout_url"] == "https://creem.io/checkout/sess_back"
     assert captured["body"]["metadata"]["billing_account_id"] == owner.billing_account.id
     # The webhook only acts on a tag we signed ourselves.
-    assert is_signed_dashboard_checkout(captured["body"]["metadata"])
+    assert is_signed_dashboard_checkout(
+        captured["body"]["metadata"], product_id=captured["body"]["product_id"], sandbox=False
+    )
     assert captured["body"]["customer"]["email"] == owner.email
 
 

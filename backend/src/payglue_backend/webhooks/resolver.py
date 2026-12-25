@@ -1,15 +1,20 @@
 # Copyright (c) 2026 PayGlue by André Nünninghoff
 # Licensed under the Business Source License 1.1, see LICENSE.md
+import logging
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
+from payglue_backend.core.errors import AccessStillPaidError
 from payglue_backend.core.interfaces import MappingResolver
 from payglue_backend.core.models import (
     CanonicalPaymentEvent,
     EntitlementInstruction,
     TenantContext,
 )
+from payglue_backend.webhooks import access_sources
 from payglue_backend.webhooks.models import ProductMapping
+
+logger = logging.getLogger(__name__)
 
 
 # The two questions a payment event can answer, and the only two that matter.
@@ -72,6 +77,79 @@ class DbProductMappingResolver(MappingResolver):
     def resolve(
         self, event: CanonicalPaymentEvent, tenant_ctx: TenantContext
     ) -> Sequence[EntitlementInstruction]:
+        """What the event means for the member's access.
+
+        Also keeps the record of which purchase carries which product, see
+        access_sources. Safe to call again for the same event, which happens
+        whenever Ghost could not be reached.
+        """
+        tenant_slug = tenant_ctx.tenant_slug
+        if event.event_type in _ENDING_EVENTS:
+            named = {item.external_product_id for item in event.line_items}
+            ended = access_sources.end_purchase(event, tenant_slug, named)
+            instructions = list(self._instructions(event, tenant_ctx))
+            if named:
+                instructions += self._revoke_products(
+                    event, tenant_ctx, dict.fromkeys(ended.product_ids - named, 1)
+                )
+            kept = self._without_still_paid(instructions, ended.still_paid, event, tenant_ctx)
+            if instructions and not kept:
+                paid_by = sorted({ended.still_paid[i.entitlement_key] for i in instructions})
+                raise AccessStillPaidError(
+                    "access stays: another running purchase of this member still pays for it "
+                    f"({', '.join(paid_by)})"
+                )
+            return kept
+
+        instructions = list(self._instructions(event, tenant_ctx))
+        if event.event_type in _PURCHASE_EVENTS:
+            swapped_out = access_sources.record_purchase(
+                event,
+                tenant_slug,
+                [
+                    (instruction.metadata["_product_id"], instruction.entitlement_key)
+                    for instruction in instructions
+                    if instruction.action == "grant"
+                ],
+            )
+            # After the grants, so a change of plan never leaves a moment
+            # without access.
+            instructions += self._without_still_paid(
+                self._revoke_products(
+                    event, tenant_ctx, dict.fromkeys(swapped_out.product_ids, 1)
+                ),
+                swapped_out.still_paid,
+                event,
+                tenant_ctx,
+            )
+        return tuple(instructions)
+
+    @staticmethod
+    def _without_still_paid(
+        instructions: Iterable[EntitlementInstruction],
+        still_paid: dict[str, str],
+        event: CanonicalPaymentEvent,
+        tenant_ctx: TenantContext,
+    ) -> Sequence[EntitlementInstruction]:
+        """Drop every revoke for something another running purchase pays for."""
+        kept: list[EntitlementInstruction] = []
+        for instruction in instructions:
+            if instruction.action == "revoke" and instruction.entitlement_key in still_paid:
+                logger.info(
+                    "%s event %s for %s ends one purchase, %s stays: %s still pays for it",
+                    event.provider,
+                    event.provider_event_id,
+                    tenant_ctx.tenant_slug,
+                    instruction.entitlement_key,
+                    still_paid[instruction.entitlement_key],
+                )
+                continue
+            kept.append(instruction)
+        return tuple(kept)
+
+    def _instructions(
+        self, event: CanonicalPaymentEvent, tenant_ctx: TenantContext
+    ) -> Sequence[EntitlementInstruction]:
         line_item_quantities: dict[str, int] = defaultdict(int)
         for line_item in event.line_items:
             line_item_quantities[line_item.external_product_id] += line_item.quantity
@@ -129,36 +207,47 @@ class DbProductMappingResolver(MappingResolver):
         # Reached for both endings now: an expiry used to fall through here and
         # leave the reader holding a label they no longer pay for.
         if not instructions and event.event_type in _ENDING_EVENTS:
-            fallback_mappings = ProductMapping.objects.filter(
-                tenant_slug=tenant_ctx.tenant_slug,
-                payment_provider=event.provider,
-                event_type__in=_PURCHASE_EVENTS,
-                external_product_id__in=line_item_quantities.keys(),
-                is_active=True,
-            ).order_by("id")
-            for mapping, line_item_quantity in _one_rule_per_product(
-                fallback_mappings, line_item_quantities
-            ):
-                # Same context as the two paths above. It was missing here, so
-                # every cancellation that came through the fallback reached the
-                # CMS without a provider, a product or a date.
-                meta = dict(mapping.metadata) if mapping.metadata else {}
-                meta["_provider"] = event.provider
-                meta["_event_id"] = event.provider_event_id
-                meta["_product_id"] = mapping.external_product_id
-                meta["_occurred_at"] = event.occurred_at.date().isoformat()
-                if mapping.legacy_entitlement_key:
-                    meta["_legacy_entitlement_key"] = mapping.legacy_entitlement_key
-                instructions.append(
-                    EntitlementInstruction(
-                        entitlement_key=mapping.entitlement_key,
-                        action="revoke",
-                        quantity=mapping.quantity * line_item_quantity,
-                        metadata=meta,
-                    )
-                )
+            instructions += self._revoke_products(event, tenant_ctx, line_item_quantities)
 
         return tuple(instructions)
+
+    @staticmethod
+    def _revoke_products(
+        event: CanonicalPaymentEvent, tenant_ctx: TenantContext, quantities: dict[str, int]
+    ) -> list[EntitlementInstruction]:
+        """The rules that granted these products, turned around."""
+        if not quantities:
+            return []
+        instructions: list[EntitlementInstruction] = []
+        fallback_mappings = ProductMapping.objects.filter(
+            tenant_slug=tenant_ctx.tenant_slug,
+            payment_provider=event.provider,
+            event_type__in=_PURCHASE_EVENTS,
+            external_product_id__in=quantities.keys(),
+            is_active=True,
+        ).order_by("id")
+        for mapping, line_item_quantity in _one_rule_per_product(
+            fallback_mappings, quantities
+        ):
+            # Same context as the two paths above. It was missing here, so
+            # every cancellation that came through the fallback reached the
+            # CMS without a provider, a product or a date.
+            meta = dict(mapping.metadata) if mapping.metadata else {}
+            meta["_provider"] = event.provider
+            meta["_event_id"] = event.provider_event_id
+            meta["_product_id"] = mapping.external_product_id
+            meta["_occurred_at"] = event.occurred_at.date().isoformat()
+            if mapping.legacy_entitlement_key:
+                meta["_legacy_entitlement_key"] = mapping.legacy_entitlement_key
+            instructions.append(
+                EntitlementInstruction(
+                    entitlement_key=mapping.entitlement_key,
+                    action="revoke",
+                    quantity=mapping.quantity * line_item_quantity,
+                    metadata=meta,
+                )
+            )
+        return instructions
 
     def _revoke_all_for_provider(
         self, event: CanonicalPaymentEvent, tenant_ctx: TenantContext

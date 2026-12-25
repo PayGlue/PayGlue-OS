@@ -341,17 +341,20 @@ class CreemCheckoutWebhookView(APIView):
         # by someone who already has an account).
         # The tag only counts with our own signature on it: Creem payment
         # links accept metadata from the buyer, so an unsigned tag could name
-        # any account and any subscription to cancel.
+        # any account and any subscription to cancel. The signature also
+        # covers the product and the mode, so it is checked against what was
+        # bought and which secret verified this delivery.
         metadata = checkout.get("metadata") or {}
+        product_id = creem_reference_id(checkout.get("product"))
         billing_account = None
-        if is_signed_dashboard_checkout(metadata):
+        if is_signed_dashboard_checkout(metadata, product_id=product_id, sandbox=use_sandbox):
             billing_account = BillingAccount.objects.filter(
                 id=metadata["billing_account_id"]
             ).first()
         elif isinstance(metadata, dict) and metadata.get("source") == DASHBOARD_SOURCE:
             logger.warning(
-                "checkout.completed carries a dashboard tag without a valid signature, "
-                "tag ignored (checkout %s)",
+                "checkout.completed carries a dashboard tag that is not signed for this checkout "
+                "or has expired, tag ignored (checkout %s)",
                 checkout.get("id") or "-",
             )
 

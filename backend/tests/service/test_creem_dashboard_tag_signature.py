@@ -10,7 +10,9 @@ import pytest
 from django.test import Client
 
 from payglue_backend.authn.checkout_tag import (
+    EXPIRES_KEY,
     SIGNATURE_KEY,
+    TAG_LIFETIME_SECONDS,
     dashboard_checkout_metadata,
     is_signed_dashboard_checkout,
 )
@@ -44,19 +46,29 @@ def _account(name: str) -> BillingAccount:
     )
 
 
-def _buy_solo(metadata: dict, email: str = "attacker@example.com"):
+def _product(plan: str = "solo") -> str:
+    return Plan.objects.get(key=plan).creem_product_id
+
+
+def _tag(account_id: int, previous: str | None = None, plan: str = "solo", sandbox: bool = False) -> dict:
+    return dashboard_checkout_metadata(
+        account_id, previous, product_id=_product(plan), sandbox=sandbox
+    )
+
+
+def _buy_solo(metadata: dict, email: str = "attacker@example.com", secret: bytes = b"whsec_test"):
     body = {
         "eventType": "checkout.completed",
         "object": {
             "id": "ch_1",
             "customer": {"id": "cust_attacker", "email": email},
-            "product": {"id": Plan.objects.get(key="solo").creem_product_id},
+            "product": {"id": _product()},
             "subscription": {"id": "sub_attacker"},
             "metadata": metadata,
         },
     }
     raw = json.dumps(body).encode("utf-8")
-    signature = hmac.new(b"whsec_test", raw, hashlib.sha256).hexdigest()
+    signature = hmac.new(secret, raw, hashlib.sha256).hexdigest()
     return Client().post(
         WEBHOOK_URL, data=raw, content_type="application/json", HTTP_CREEM_SIGNATURE=signature
     )
@@ -91,7 +103,7 @@ def test_forged_tag_changes_nothing(cancelled, email, signature) -> None:
 
 def test_signature_from_another_account_cannot_be_reused(cancelled) -> None:
     victim, attacker = _account("victim"), _account("attacker")
-    metadata = dashboard_checkout_metadata(attacker.id) | {"billing_account_id": str(victim.id)}
+    metadata = _tag(attacker.id) | {"billing_account_id": str(victim.id)}
 
     assert _buy_solo(metadata).status_code == 200
 
@@ -101,7 +113,7 @@ def test_signature_from_another_account_cannot_be_reused(cancelled) -> None:
 
 def test_signature_covers_the_subscription_to_cancel(cancelled) -> None:
     victim, attacker = _account("victim"), _account("attacker")
-    metadata = dashboard_checkout_metadata(attacker.id, "sub_attacker_old") | {
+    metadata = _tag(attacker.id, "sub_attacker_old") | {
         "previous_subscription_id": victim.creem_subscription_id
     }
 
@@ -112,9 +124,9 @@ def test_signature_covers_the_subscription_to_cancel(cancelled) -> None:
 
 def test_signed_tag_survives_the_id_coming_back_as_a_string(cancelled) -> None:
     account = _account("owner")
-    metadata = dashboard_checkout_metadata(account.id, "sub_owner")
+    metadata = _tag(account.id, "sub_owner")
     metadata["billing_account_id"] = str(account.id)
-    assert is_signed_dashboard_checkout(metadata)
+    metadata[EXPIRES_KEY] = str(metadata[EXPIRES_KEY])
 
     assert _buy_solo(metadata, "owner@example.com").status_code == 200
 
@@ -122,3 +134,70 @@ def test_signed_tag_survives_the_id_coming_back_as_a_string(cancelled) -> None:
     assert account.plan.key == "solo"
     assert account.creem_subscription_id == "sub_attacker"
     assert cancelled == ["sub_owner"]
+
+
+def test_a_tag_for_one_product_does_not_count_for_another(cancelled) -> None:
+    victim = _account("victim")
+
+    assert _buy_solo(_tag(victim.id, plan="agency")).status_code == 200
+
+    _assert_untouched(victim)
+    assert cancelled == []
+
+
+def test_a_live_tag_does_not_count_for_a_sandbox_payment(cancelled, settings, monkeypatch) -> None:
+    settings.CREEM_SANDBOX_WEBHOOK_SECRET = "whsec_sandbox"
+    settings.CREEM_SANDBOX_API_KEY = "sk_sandbox"
+    victim = _account("victim")
+
+    assert _buy_solo(_tag(victim.id), secret=b"whsec_sandbox").status_code == 200
+
+    _assert_untouched(victim)
+    assert cancelled == []
+
+
+def test_an_expired_tag_does_not_count(cancelled, monkeypatch) -> None:
+    victim = _account("victim")
+    metadata = _tag(victim.id)
+    later = metadata[EXPIRES_KEY]
+    monkeypatch.setattr("payglue_backend.authn.checkout_tag.time.time", lambda: later)
+
+    assert _buy_solo(metadata).status_code == 200
+
+    _assert_untouched(victim)
+    assert cancelled == []
+
+
+def test_the_expiry_cannot_be_moved(cancelled) -> None:
+    victim = _account("victim")
+    metadata = _tag(victim.id)
+    metadata[EXPIRES_KEY] += TAG_LIFETIME_SECONDS
+
+    assert _buy_solo(metadata).status_code == 200
+
+    _assert_untouched(victim)
+
+
+@pytest.mark.parametrize("expires", [None, "", "soon", [], 0])
+def test_a_broken_expiry_is_refused_and_does_not_crash(cancelled, expires) -> None:
+    victim = _account("victim")
+
+    assert _buy_solo(_tag(victim.id) | {EXPIRES_KEY: expires}).status_code == 200
+
+    _assert_untouched(victim)
+
+
+def test_values_cannot_move_across_the_boundary() -> None:
+    metadata = _tag(12, "sub_x")
+    ours = {"product_id": _product(), "sandbox": False}
+    assert is_signed_dashboard_checkout(metadata, **ours)
+
+    for account, previous in [
+        ("12:sub_x", ""),
+        ("1", "2:sub_x"),
+        ("12:", "sub_x"),
+        ("12", ":sub_x"),
+        ('12", "sub_x', ""),
+    ]:
+        moved = metadata | {"billing_account_id": account, "previous_subscription_id": previous}
+        assert not is_signed_dashboard_checkout(moved, **ours)

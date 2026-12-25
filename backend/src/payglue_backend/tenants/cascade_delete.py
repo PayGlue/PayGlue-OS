@@ -10,6 +10,7 @@ and neither should import the other.
 """
 from payglue_backend.tenants.models import BillingAccount, Tenant, TenantMembership, UserProfile
 from payglue_backend.webhooks.models import (
+    AccessSource,
     BuyButton,
     IntegrationConfig,
     PaywallConfig,
@@ -40,6 +41,7 @@ TENANT_SLUG_CONTENT_MODELS = (
 WEBHOOK_LOG_MODELS = (
     ("Webhook inbound events", WebhookInboundEvent),
     ("Webhook event records (idempotency log)", WebhookEventRecord),
+    ("Purchases behind member access", AccessSource),
 )
 
 

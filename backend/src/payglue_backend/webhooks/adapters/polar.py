@@ -310,7 +310,22 @@ class PolarPaymentAdapter:
             ),
             line_items=tuple(line_items),
             status=status,
+            source_id=self._order_source(data),
         )
+
+    @classmethod
+    def _order_source(cls, data: dict[str, object]) -> str | None:
+        nested = data.get("subscription")
+        subscription_id = cls._optional_str(data.get("subscription_id")) or (
+            cls._optional_str(nested.get("id")) if isinstance(nested, dict) else None
+        )
+        if subscription_id:
+            return subscription_id
+        # An order id only for an order that Polar calls a one-time purchase.
+        # Under it, a renewal would count as running for good.
+        if data.get("billing_reason") != "purchase":
+            return None
+        return cls._optional_str(data.get("id"))
 
     def _parse_subscription_event(
         self,
@@ -387,6 +402,8 @@ class PolarPaymentAdapter:
                 ),
             ),
             status=self._optional_str(subscription.get("status")) or "canceled",
+            source_id=self._optional_str(subscription.get("id")),
+            names_whole_source=True,
         )
 
     @staticmethod
