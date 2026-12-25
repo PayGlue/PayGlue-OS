@@ -1004,8 +1004,9 @@ export const getReleases = (idToken: string) =>
 export const checkForUpdates = (idToken: string) =>
   installationCall<ReleasesResponse>(idToken, 'post', '/releases')
 
-export const enterLicenceKey = (idToken: string, key: string, move = false) =>
-  installationCall<InstallationState>(idToken, 'post', '/licence', { key, move })
+/** With the buyer's email the key is moved here from another installation. */
+export const enterLicenceKey = (idToken: string, key: string, buyerEmail?: string) =>
+  installationCall<InstallationState>(idToken, 'post', '/licence', buyerEmail ? { key, move: true, email: buyerEmail } : { key })
 
 export const removeLicence = (idToken: string) =>
   installationCall<InstallationState>(idToken, 'delete', '/licence')

@@ -6,8 +6,8 @@ import { computed } from 'vue'
 import { useInstallationStore } from '../stores/installation'
 import { useSessionStore } from '../stores/session'
 
-// The way to the plans, at the bottom of the navigation and in the release
-// history. Only for whoever can buy, only where plans are offered, and gone as
+// The way to the editions, at the bottom of the navigation and in the release
+// history. Only for whoever can buy, only where there is something to buy, and gone as
 // soon as a licence is active.
 withDefaults(defineProps<{ compact?: boolean }>(), { compact: false })
 
@@ -35,7 +35,7 @@ const usage = computed(() => {
 <template>
   <RouterLink
     v-if="visible"
-    :to="`/t/${session.activeTenantSlug}/plans`"
+    :to="`/t/${session.activeTenantSlug}/editions`"
     class="flex items-center gap-2.5 rounded-lg bg-indigo-600 text-white transition-colors hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
     :class="compact ? 'px-3.5 py-2' : 'px-3 py-2.5'"
   >

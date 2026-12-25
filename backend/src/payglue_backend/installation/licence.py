@@ -5,7 +5,8 @@
 Up to three publications are free and need no licence. Nothing here contacts
 anybody then. With a licence, the licence service is asked when the end date is
 reached and before a publication beyond the free three is created. It gets the
-key and the random installation id, nothing else.
+key and the random installation id. Only moving a key from another installation
+also sends the email address it was bought with.
 
 A licence that has ended switches nothing off. Every publication keeps running,
 only new ones beyond the free three have to wait for a renewal. The same goes
@@ -41,11 +42,12 @@ RETRY_LATER = timedelta(days=1)
 RETRY_ADDING = timedelta(minutes=1)
 RENEWAL_WINDOW = timedelta(days=3)
 TIMEOUT_SECONDS = 8
-# Only contacted for a licence, never by an installation on the Community plan.
+# Only contacted for a licence, never by an installation of the Community edition.
 SERVICE_URL = "https://license.payglue.io"
 
 MESSAGES = {
     "in_use": "This licence is used by another installation.",
+    "wrong_email": "The licence was bought with a different email address. Use the one your receipt was sent to.",
     "foreign_key": "This key belongs to a different product.",
     "invalid_key": "This key does not exist. Copy it from your receipt.",
     "expired": "This key has reached its end date.",
@@ -169,12 +171,12 @@ def claim_purchase(installation: Installation, checkout_id: str) -> bool:
     return True
 
 
-def enter_key(installation: Installation, key: str, move: bool = False) -> None:
-    answer = _ask(
-        "activate",
-        {"installation": installation.installation_id, "key": key, "move": move},
-    )
-    _replace(installation, _grant(answer))
+def enter_key(installation: Installation, key: str, buyer_email: str = "") -> None:
+    """With the address it was bought with, a key in use elsewhere moves here."""
+    body: dict[str, object] = {"installation": installation.installation_id, "key": key}
+    if buyer_email:
+        body |= {"move": True, "email": buyer_email}
+    _replace(installation, _grant(_ask("activate", body)))
 
 
 def _replace(installation: Installation, grant: Grant, checkout_id: str = "") -> None:

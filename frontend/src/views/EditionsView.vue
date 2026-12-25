@@ -17,7 +17,7 @@ import {
   removeLicence,
   startLicenceCheckout,
 } from '../lib/api'
-import { PLANS, formatDay } from '../lib/plans'
+import { EDITIONS, formatDay } from '../lib/editions'
 import { useInstallationStore } from '../stores/installation'
 import { useSessionStore } from '../stores/session'
 import type { InstallationState, PlanKey } from '../types/api'
@@ -43,7 +43,7 @@ const lead = computed(() => {
   }
   if (used.value > free.value) return `${publications(used.value)} running. Community covers ${free.value}.`
   if (route.query.add && used.value === free.value) {
-    return `You use ${used.value} of ${free.value} free publications. Pick a plan to add another one.`
+    return `You use ${used.value} of ${free.value} free publications. Pick an edition to add another one.`
   }
   return `${used.value} of ${free.value} free publications in use.`
 })
@@ -55,7 +55,7 @@ const billing = ref<'monthly' | 'yearly'>('monthly')
 const buying = ref(false)
 const buyError = ref('')
 const buyLabel = computed(() =>
-  ended.value && ended.value.reason !== 'released' ? `Renew ${PLANS[plan.value].name}` : `Upgrade to ${PLANS[plan.value].name}`,
+  ended.value && ended.value.reason !== 'released' ? `Renew ${EDITIONS[plan.value].name}` : `Upgrade to ${EDITIONS[plan.value].name}`,
 )
 
 async function buy() {
@@ -102,22 +102,33 @@ const key = ref('')
 const checkingKey = ref(false)
 const keyError = ref('')
 const usedElsewhere = ref(false)
+// Taking a key away from another installation needs the buyer's email as well.
+const buyerEmail = ref('')
+const moveError = ref('')
 watch(key, () => { usedElsewhere.value = false; keyError.value = '' })
+watch([usedElsewhere, buyerEmail], () => { moveError.value = '' })
 
 async function submitKey(move = false) {
   if (!key.value.trim()) {
     keyError.value = 'Enter the key from your receipt.'
     return
   }
+  if (move && !buyerEmail.value.trim()) {
+    moveError.value = 'Enter the email address from your receipt.'
+    return
+  }
   checkingKey.value = true
   keyError.value = ''
+  moveError.value = ''
   try {
-    take(await enterLicenceKey(session.idToken!, key.value.trim(), move))
+    take(await enterLicenceKey(session.idToken!, key.value.trim(), move ? buyerEmail.value.trim() : undefined))
     key.value = ''
+    buyerEmail.value = ''
     arrival.value = 'done'
   } catch (error) {
-    usedElsewhere.value = error instanceof ApiHttpError && error.data?.code === 'in_use'
-    if (!usedElsewhere.value) keyError.value = messageOf(error)
+    if (move) moveError.value = messageOf(error)
+    else if (error instanceof ApiHttpError && error.data?.code === 'in_use') usedElsewhere.value = true
+    else keyError.value = messageOf(error)
   } finally {
     checkingKey.value = false
   }
@@ -160,7 +171,7 @@ async function remove() {
 const endedTitle = computed(() => {
   const old = ended.value
   if (!old) return ''
-  const name = PLANS[old.plan].name
+  const name = EDITIONS[old.plan].name
   if (old.reason === 'disabled') return `Your ${name} licence was switched off.`
   if (old.reason === 'released') return `Your ${name} key is no longer active on this installation.`
   return old.expires_at ? `Your ${name} licence ended on ${formatDay(old.expires_at)}.` : `Your ${name} licence has ended.`
@@ -189,11 +200,11 @@ onUnmounted(() => {
 <template>
   <AppShell>
     <div class="mx-auto w-full max-w-3xl space-y-5">
-      <PageHeader title="Plans" :description="state ? lead : undefined" />
+      <PageHeader title="Editions" :description="state ? lead : undefined" />
 
       <p v-if="loading" class="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
       <UiCard v-else-if="!state">
-        <p class="text-sm text-slate-600 dark:text-slate-300">The plan of this installation could not be loaded. Please reload the page.</p>
+        <p class="text-sm text-slate-600 dark:text-slate-300">The edition of this installation could not be loaded. Please reload the page.</p>
       </UiCard>
 
       <template v-else>
@@ -228,10 +239,10 @@ onUnmounted(() => {
         <!-- An active licence -->
         <UiCard v-if="licence && active">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">{{ PLANS[licence.plan].name }}</h2>
+            <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">{{ EDITIONS[licence.plan].name }}</h2>
             <StatusPill tone="good" dot>Licence active</StatusPill>
           </div>
-          <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{{ PLANS[licence.plan].covers }}</p>
+          <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{{ EDITIONS[licence.plan].covers }}</p>
           <dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
             <template v-if="licence.key_end">
               <dt class="text-slate-500 dark:text-slate-400">Key</dt>
@@ -258,7 +269,7 @@ onUnmounted(() => {
                 <UiButton size="sm" @click="confirmRemove = false">Keep it</UiButton>
               </div>
             </div>
-            <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Under Manage billing you change your plan or card, download invoices or cancel.</p>
+            <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Under Manage billing you change your edition or card, download invoices or cancel.</p>
             <p v-if="licenceError" role="alert" class="mt-3 text-sm text-rose-600 dark:text-rose-400">{{ licenceError }}</p>
           </template>
         </UiCard>
@@ -270,7 +281,7 @@ onUnmounted(() => {
               <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">Community</h2>
               <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">0 €, up to {{ free }} publications</p>
             </div>
-            <StatusPill v-if="!ended" tone="accent">Current plan</StatusPill>
+            <StatusPill v-if="!ended" tone="accent">Current edition</StatusPill>
           </div>
 
           <div v-if="state.local" class="mt-5 border-t border-slate-200 pt-4 text-sm dark:border-slate-800">
@@ -284,7 +295,7 @@ onUnmounted(() => {
 
           <div v-else class="mt-5 border-t border-slate-200 pt-5 dark:border-slate-800">
             <fieldset class="grid gap-3 sm:grid-cols-2 dark:[color-scheme:dark]">
-              <legend class="sr-only">Plan</legend>
+              <legend class="sr-only">Edition</legend>
               <label
                 v-for="name in PLAN_KEYS"
                 :key="name"
@@ -293,10 +304,10 @@ onUnmounted(() => {
               >
                 <input v-model="plan" type="radio" name="plan" :value="name" class="mt-1 h-4 w-4 shrink-0 accent-indigo-600" />
                 <span class="min-w-0">
-                  <span class="block text-sm font-semibold text-slate-900 dark:text-slate-100">{{ PLANS[name].name }}</span>
-                  <span class="block text-sm text-slate-500 dark:text-slate-400">{{ PLANS[name].covers }}</span>
+                  <span class="block text-sm font-semibold text-slate-900 dark:text-slate-100">{{ EDITIONS[name].name }}</span>
+                  <span class="block text-sm text-slate-500 dark:text-slate-400">{{ EDITIONS[name].covers }}</span>
                   <span class="mt-2 block text-slate-900 dark:text-slate-100">
-                    <span class="text-xl font-semibold tracking-tight">{{ PLANS[name][billing] }}</span>
+                    <span class="text-xl font-semibold tracking-tight">{{ EDITIONS[name][billing] }}</span>
                     <span class="text-sm text-slate-500 dark:text-slate-400"> / {{ billing === 'yearly' ? 'year' : 'month' }}</span>
                   </span>
                 </span>
@@ -322,7 +333,7 @@ onUnmounted(() => {
 
             <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
               <UiButton variant="primary" :disabled="buying" @click="buy">{{ buying ? 'Opening checkout…' : buyLabel }}</UiButton>
-              <span class="text-xs text-slate-500 dark:text-slate-400">Prices excl. VAT. Every plan has every feature.</span>
+              <span class="text-xs text-slate-500 dark:text-slate-400">Prices excl. VAT. Every edition has every feature.</span>
             </div>
             <p v-if="buyError" role="alert" class="mt-3 text-sm text-rose-600 dark:text-rose-400">{{ buyError }}</p>
           </div>
@@ -332,10 +343,10 @@ onUnmounted(() => {
         <UiCard v-if="state.can_manage && !state.local">
           <form novalidate @submit.prevent="submitKey()">
             <label for="licence-key" class="block text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {{ active ? 'Changed your plan?' : 'Already have a key?' }}
+              {{ active ? 'Changed your edition?' : 'Already have a key?' }}
             </label>
             <p id="licence-key-hint" class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              <template v-if="active">A new plan comes with a new key. Enter it here, it replaces the one in use.</template>
+              <template v-if="active">A new edition comes with a new key. Enter it here, it replaces the one in use.</template>
               <template v-else>For example after moving to a new server, or if you did not come back here after paying. The key is in your receipt.</template>
             </p>
             <div class="mt-3 flex flex-col gap-2 sm:flex-row">
@@ -354,14 +365,26 @@ onUnmounted(() => {
             </div>
             <p id="licence-key-error" role="alert" class="mt-2 text-sm text-rose-600 empty:hidden dark:text-rose-400">{{ keyError }}</p>
           </form>
-          <div v-if="usedElsewhere" role="alert" class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-            <p class="font-semibold">This licence is used by another installation. Move it here?</p>
+          <form v-if="usedElsewhere" novalidate class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100" @submit.prevent="submitKey(true)">
+            <p role="alert" class="font-semibold">This licence is used by another installation. Move it here?</p>
             <p class="mt-1">The publications of the other installation keep running. It just cannot add new ones beyond the free {{ free }}.</p>
+            <label for="buyer-email" class="mt-4 block font-semibold">Email address of the purchase</label>
+            <p id="buyer-email-hint" class="mt-1">The one your receipt was sent to. The key alone is not enough to move a licence.</p>
+            <input
+              id="buyer-email"
+              v-model="buyerEmail"
+              type="email"
+              autocomplete="email"
+              aria-describedby="buyer-email-hint buyer-email-error"
+              :aria-invalid="!!moveError"
+              class="mt-2 w-full max-w-sm rounded-xl border border-amber-300 bg-white px-4 py-2 text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-amber-500/40 dark:bg-slate-900 dark:text-slate-100"
+            />
+            <p id="buyer-email-error" role="alert" class="mt-2 text-rose-700 empty:hidden dark:text-rose-300">{{ moveError }}</p>
             <div class="mt-3 flex flex-wrap gap-2">
-              <UiButton variant="primary" size="sm" :disabled="checkingKey" @click="submitKey(true)">Move it here</UiButton>
+              <UiButton type="submit" variant="primary" size="sm" :disabled="checkingKey">{{ checkingKey ? 'Checking…' : 'Move it here' }}</UiButton>
               <UiButton size="sm" @click="usedElsewhere = false">Cancel</UiButton>
             </div>
-          </div>
+          </form>
         </UiCard>
       </template>
     </div>

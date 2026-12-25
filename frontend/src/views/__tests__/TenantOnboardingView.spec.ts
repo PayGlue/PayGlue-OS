@@ -35,7 +35,7 @@ const buildRouter = () =>
     history: createMemoryHistory(),
     routes: [
       { path: '/tenant/create', name: 'tenant-onboarding', component: TenantOnboardingView },
-      { path: '/t/:tenantSlug/plans', name: 'plans', component: { template: '<div>Plans</div>' } },
+      { path: '/t/:tenantSlug/editions', name: 'editions', component: { template: '<div>Editions</div>' } },
       { path: '/t/:tenantSlug/mappings', name: 'mappings', component: { template: '<div>Mappings</div>' } },
       { path: '/tenant/select', name: 'tenant-select', component: { template: '<div>Select</div>' } },
     ],
@@ -198,17 +198,17 @@ describe('TenantOnboardingView', () => {
       return router
     }
 
-    it('leads to the plans before a name is typed', async () => {
+    it('leads to the editions before a name is typed', async () => {
       withDashboard()
       vi.mocked(getInstallation).mockResolvedValue(full)
 
       const router = await open()
 
-      await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/t/first/plans?add=1'))
+      await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/t/first/editions?add=1'))
       expect(createTenant).not.toHaveBeenCalled()
     })
 
-    it('leads to the plans when the backend says so only at the end', async () => {
+    it('leads to the editions when the backend says so only at the end', async () => {
       withDashboard()
       vi.mocked(getInstallation).mockRejectedValue(new Error('offline'))
       vi.mocked(createTenant).mockRejectedValue(new ApiHttpError('full', 402, { upgrade_required: true }))
@@ -218,7 +218,7 @@ describe('TenantOnboardingView', () => {
       await waitFor(() => expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled())
       await fireEvent.click(screen.getByRole('button', { name: /continue/i }))
 
-      await waitFor(() => expect(router.currentRoute.value.name).toBe('plans'))
+      await waitFor(() => expect(router.currentRoute.value.name).toBe('editions'))
     })
   })
 })

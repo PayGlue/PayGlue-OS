@@ -209,7 +209,7 @@ export interface AuditEvent {
 /** What this installation is, may run and knows about newer versions. */
 export interface InstallationState {
   version: string
-  /** Running on somebody's own computer. No plans are offered there. */
+  /** Running on somebody's own computer. No other editions are offered there. */
   local: boolean
   /** Whether the signed-in person may change the licence and the update check. */
   can_manage: boolean

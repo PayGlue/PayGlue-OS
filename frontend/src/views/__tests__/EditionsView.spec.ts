@@ -5,7 +5,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import PlansView from '../PlansView.vue'
+import EditionsView from '../EditionsView.vue'
 import { useSessionStore } from '../../stores/session'
 import type { InstallationLicence, InstallationState } from '../../types/api'
 
@@ -41,23 +41,23 @@ const licence = (more: Partial<InstallationLicence> = {}): InstallationLicence =
   ...more,
 })
 
-const open = async (state: InstallationState, path = '/t/first/plans') => {
+const open = async (state: InstallationState, path = '/t/first/editions') => {
   vi.mocked(getInstallation).mockResolvedValue(state)
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/t/:tenantSlug/plans', name: 'plans', component: PlansView },
+      { path: '/t/:tenantSlug/editions', name: 'editions', component: EditionsView },
       { path: '/tenant/create', component: { template: '<div />' } },
     ],
   })
   router.push(path)
   await router.isReady()
-  render(PlansView, { global: { plugins: [router] } })
+  render(EditionsView, { global: { plugins: [router] } })
   await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
   return router
 }
 
-describe('PlansView', () => {
+describe('EditionsView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     setActivePinia(createPinia())
@@ -67,12 +67,12 @@ describe('PlansView', () => {
   })
 
   it('says why somebody ended up here at the fourth publication', async () => {
-    await open(installation(), '/t/first/plans?add=1')
-    expect(screen.getByText('You use 3 of 3 free publications. Pick a plan to add another one.')).toBeInTheDocument()
+    await open(installation(), '/t/first/editions?add=1')
+    expect(screen.getByText('You use 3 of 3 free publications. Pick an edition to add another one.')).toBeInTheDocument()
     expect(getInstallation).toHaveBeenCalledWith('token', true)
   })
 
-  it('opens the checkout for the plan that was picked', async () => {
+  it('opens the checkout for the edition that was picked', async () => {
     vi.mocked(startLicenceCheckout).mockRejectedValue(new ApiHttpError('Not right now.', 502))
     await open(installation())
 
@@ -88,17 +88,17 @@ describe('PlansView', () => {
   it('fetches the licence after the purchase and tidies the address', async () => {
     vi.mocked(claimLicence).mockResolvedValue(installation({ licence: licence() }, 3, 20))
 
-    const router = await open(installation(), '/t/first/plans?checkout_id=ch_1234')
+    const router = await open(installation(), '/t/first/editions?checkout_id=ch_1234')
 
     await waitFor(() => expect(screen.getByText('Thank you. Your licence is active.')).toBeInTheDocument())
     expect(claimLicence).toHaveBeenCalledWith('token', 'ch_1234')
     expect(screen.getByText('3 of 20 publications in use.')).toBeInTheDocument()
-    await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/t/first/plans'))
+    await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/t/first/editions'))
   })
 
   it('points to the receipt when a purchase is not known here', async () => {
     vi.mocked(claimLicence).mockRejectedValue(new ApiHttpError('no', 400))
-    await open(installation(), '/t/first/plans?checkout_id=ch_1234')
+    await open(installation(), '/t/first/editions?checkout_id=ch_1234')
     await waitFor(() => expect(screen.getByText(/has not arrived yet/)).toBeInTheDocument())
     expect(claimLicence).toHaveBeenCalledTimes(1)
   })
@@ -111,9 +111,18 @@ describe('PlansView', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Use this key' }))
     await waitFor(() => expect(screen.getByText(/Move it here\?/)).toBeInTheDocument())
 
-    vi.mocked(enterLicenceKey).mockResolvedValueOnce(installation({ licence: licence() }, 3, 20))
+    // Not without the email address, and a wrong one can be corrected.
     await fireEvent.click(screen.getByRole('button', { name: 'Move it here' }))
-    expect(enterLicenceKey).toHaveBeenLastCalledWith('token', 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY', true)
+    expect(enterLicenceKey).toHaveBeenCalledTimes(1)
+    vi.mocked(enterLicenceKey).mockRejectedValueOnce(new ApiHttpError('Not that one.', 400, { code: 'wrong_email' }))
+    await fireEvent.update(screen.getByLabelText('Email address of the purchase'), 'typo@example.com')
+    await fireEvent.click(screen.getByRole('button', { name: 'Move it here' }))
+    await waitFor(() => expect(screen.getByText('Not that one.')).toBeInTheDocument())
+
+    vi.mocked(enterLicenceKey).mockResolvedValueOnce(installation({ licence: licence() }, 3, 20))
+    await fireEvent.update(screen.getByLabelText('Email address of the purchase'), 'buyer@example.com')
+    await fireEvent.click(screen.getByRole('button', { name: 'Move it here' }))
+    expect(enterLicenceKey).toHaveBeenLastCalledWith('token', 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY', 'buyer@example.com')
     await waitFor(() => expect(screen.getByText('Licence active')).toBeInTheDocument())
   })
 
@@ -124,7 +133,7 @@ describe('PlansView', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Remove from this installation' }))
     expect(removeLicence).not.toHaveBeenCalled()
     await fireEvent.click(screen.getByRole('button', { name: 'Remove licence' }))
-    await waitFor(() => expect(screen.getByText('Current plan')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Current edition')).toBeInTheDocument())
   })
 
   it('says that nothing stops when a licence has ended', async () => {

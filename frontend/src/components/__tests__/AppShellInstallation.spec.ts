@@ -1,7 +1,7 @@
 // Copyright (c) 2026 PayGlue by André Nünninghoff
 // Licensed under the Business Source License 1.1, see LICENSE.md
 
-// Version, release history and the way to the plans in the navigation.
+// Version, release history and the way to the editions in the navigation.
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -52,7 +52,7 @@ const mountShell = async (installation: InstallationState, releases: Release[] =
 }
 const openHistory = () => fireEvent.click(screen.getByTitle('Release history'))
 
-describe('AppShell: version and plans', () => {
+describe('AppShell: version and editions', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     setActivePinia(createPinia())
@@ -65,12 +65,12 @@ describe('AppShell: version and plans', () => {
     session.activeTenantSlug = 'tenant-a'
   })
 
-  it('leads to the plans from the navigation and the button below it', async () => {
+  it('leads to the editions from the navigation and the button below it', async () => {
     await mountShell(state())
     const button = screen.getByRole('link', { name: /Upgrade/ })
-    expect(button).toHaveAttribute('href', '/t/tenant-a/plans')
+    expect(button).toHaveAttribute('href', '/t/tenant-a/editions')
     expect(button).toHaveTextContent('3 of 3 free publications')
-    expect(screen.getByRole('link', { name: 'Plans' })).toHaveAttribute('href', '/t/tenant-a/plans')
+    expect(screen.getByRole('link', { name: 'Editions' })).toHaveAttribute('href', '/t/tenant-a/editions')
   })
 
   it.each([

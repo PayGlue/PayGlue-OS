@@ -28,7 +28,7 @@ const ConnectionGhostView = () => import('../views/ConnectionGhostView.vue')
 const ConnectionDetailView = () => import('../views/ConnectionDetailView.vue')
 const ConnectionStripeView = () => import('../views/ConnectionStripeView.vue')
 const OrganizationView = () => import('../views/OrganizationView.vue')
-const PlansView = () => import('../views/PlansView.vue')
+const EditionsView = () => import('../views/EditionsView.vue')
 const SupportView = () => import('../views/SupportView.vue')
 const ResetPasswordView = () => import('../views/ResetPasswordView.vue')
 const AuthResetView = () => import('../views/AuthResetView.vue')
@@ -254,17 +254,17 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresTenantMatch: true },
     },
     {
-      path: '/t/:tenantSlug/plans',
-      name: 'plans',
-      component: PlansView,
+      path: '/t/:tenantSlug/editions',
+      name: 'editions',
+      component: EditionsView,
       meta: { requiresAuth: true, requiresTenantMatch: true },
     },
     {
       // Where the checkout sends the buyer back to. The licence belongs to the
       // installation, so the address names no publication.
-      path: '/plans',
-      name: 'plans-entry',
-      component: PlansView,
+      path: '/editions',
+      name: 'editions-entry',
+      component: EditionsView,
       meta: { requiresAuth: true },
       beforeEnter: (to) => {
         const session = useSessionStore()
@@ -272,7 +272,7 @@ const router = createRouter({
         if (!slug) return { name: 'tenant-select' }
         const { checkout_id: checkoutId } = to.query
         return {
-          name: 'plans',
+          name: 'editions',
           params: { tenantSlug: slug },
           query: typeof checkoutId === 'string' ? { checkout_id: checkoutId } : {},
           replace: true,

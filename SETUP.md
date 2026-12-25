@@ -74,13 +74,13 @@ link in the mail, or you set the first one on the server with the command above.
 
 ## Publications
 
-An installation starts on the Community plan: up to three publications, free,
+An installation starts as the Community edition: up to three publications, free,
 with every feature. The limit counts publications, nothing inside them:
 products, members, team and deliveries are not limited. An installation that
 already has more keeps all of them running, it only cannot add another one.
 
 More publications need a licence, Growth for up to 20 or Agency without a limit.
-It is the same software, so there is nothing to reinstall. **Plans** in the
+It is the same software, so there is nothing to reinstall. **Editions** in the
 dashboard has the offers, and the account that set up the installation can buy
 one or enter a key there. An installation at `localhost` counts as a local one
 and stays at three. If your server is reached under such an address, set
@@ -91,8 +91,9 @@ and stays at three. If your server is reached under such an address, set
 - **Without a licence**, nothing is sent to us.
 - **With a licence**, `license.payglue.io` is asked when the end date is reached
   and before another publication is added. It gets the key and a random
-  installation id. Buying also sends the plan and the address of your dashboard,
-  so the checkout can bring you back.
+  installation id. Buying also sends the edition and the address of your
+  dashboard, so the checkout can bring you back. Moving a key from another
+  installation also sends the email address it was bought with.
 - **The update check** reads the public releases of this repository from GitHub,
   at most once a day and only when somebody opens the dashboard. It sends nothing
   about your installation and never installs anything. The switch is in the

@@ -36,7 +36,7 @@ const checkingSlug = ref(false)
 const isCreating = ref(false)
 const createError = ref<string | null>(null)
 
-// One publication more than the plan covers leads to the plans, and before a
+// One publication more than the edition covers leads to the editions, and before a
 // name was typed. Whoever has no publication yet has no dashboard to be sent
 // to, so they are told here.
 const installation = useInstallationStore()
@@ -46,7 +46,7 @@ const goToPlans = async () => {
     limitReached.value = true
     return
   }
-  await router.replace(`/t/${session.activeTenantSlug}/plans?add=1`)
+  await router.replace(`/t/${session.activeTenantSlug}/editions?add=1`)
 }
 onMounted(async () => {
   if (step.value !== 1 || !session.idToken) return
@@ -285,7 +285,7 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
       <div v-if="limitReached" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 shadow-sm">
         <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">No room for another publication</h1>
         <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          The plan of this installation covers no more publications. Ask its administrator to upgrade, or to invite you to an existing publication.
+          The edition of this installation covers no more publications. Ask its administrator to upgrade, or to invite you to an existing publication.
         </p>
       </div>
 

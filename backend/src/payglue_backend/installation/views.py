@@ -18,6 +18,7 @@ from payglue_backend.tenants.models import Tenant, TenantMembership, UserProfile
 from payglue_backend.tenants.views import HasUserProfile
 
 _KEY = re.compile(r"[A-Z0-9]{5}(-[A-Z0-9]{5}){4}")
+_EMAIL = re.compile(r"[^\s@]{1,64}@[^\s@]{1,250}")
 _CHECKOUT_ID = re.compile(r"[A-Za-z0-9_-]{4,128}")
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 
@@ -187,8 +188,18 @@ class LicenceView(_LicenceAPIView):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # Moving a key takes it away from another installation, so it needs the
+        # address it was bought with. It is passed on and not stored.
+        email = ""
+        if request.data.get("move") is True:
+            email = str(request.data.get("email", "")).strip()
+            if not _EMAIL.fullmatch(email):
+                return Response(
+                    {"detail": licence.MESSAGES["wrong_email"], "code": "wrong_email"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
         installation = Installation.load()
-        licence.enter_key(installation, key, move=request.data.get("move") is True)
+        licence.enter_key(installation, key, buyer_email=email)
         return self.answer(request, installation)
 
     def delete(self, request: Request) -> Response:
@@ -206,7 +217,7 @@ class LicenceCheckoutView(_LicenceAPIView):
             return refused
         plan, billing = request.data.get("plan"), request.data.get("billing")
         if plan not in licence.PLANS or billing not in licence.BILLING_PERIODS:
-            return Response({"detail": "Unknown plan."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "Unknown edition."}, status=status.HTTP_400_BAD_REQUEST)
         # Where the dashboard is, so the checkout can send the buyer back. The
         # address from the configuration, never one the browser claims.
         base = app_base()
@@ -215,7 +226,7 @@ class LicenceCheckoutView(_LicenceAPIView):
                 {"detail": "Set PUBLIC_APP_BASE_URL first, so the checkout can send you back here."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        url = licence.start_checkout(Installation.load(), plan, billing, f"{base}/plans")
+        url = licence.start_checkout(Installation.load(), plan, billing, f"{base}/editions")
         return Response({"url": url})
 
 

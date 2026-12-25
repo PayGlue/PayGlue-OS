@@ -9,7 +9,7 @@ import type { InstallationState, Release, ReleasesResponse } from '../types/api'
 /**
  * Version, licence and releases of this installation.
  *
- * Shared by the shell, the plans and the form for a new publication. Loading
+ * Shared by the shell, the editions and the form for a new publication. Loading
  * stays silent when it fails: a dashboard has no business showing an error
  * because a version number is missing.
  */

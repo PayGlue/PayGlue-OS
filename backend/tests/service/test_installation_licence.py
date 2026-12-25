@@ -201,7 +201,7 @@ def test_the_checkout_leads_back_to_the_configured_address(service, admin) -> No
 
     assert answer.json() == {"url": "https://checkout.example.com/1"}
     asked = service.asked("checkout")[0]
-    assert asked["return_url"] == "https://pay.example.com/plans"
+    assert asked["return_url"] == "https://pay.example.com/editions"
     assert asked["installation"] == Installation.load().installation_id
     assert _post("/checkout", {"plan": "free", "billing": "yearly"}, admin).status_code == 400
 
@@ -231,11 +231,27 @@ def test_a_key_in_use_elsewhere_moves_only_when_asked_to(service, admin) -> None
     refused = _post("", {"key": KEY}, admin)
     assert refused.status_code == 409
     assert refused.json()["code"] == "in_use"
-    assert service.asked("activate")[0]["move"] is False
+    assert "move" not in service.asked("activate")[0]
 
     service.answers["activate"] = _grant()
-    assert _post("", {"key": KEY, "move": True}, admin).status_code == 200
+    answer = _post("", {"key": KEY, "move": True, "email": " buyer@example.com "}, admin)
+    assert answer.status_code == 200
     assert service.asked("activate")[1]["move"] is True
+    assert service.asked("activate")[1]["email"] == "buyer@example.com"
+
+
+@pytest.mark.parametrize("email", [None, "", "buyer", "a b@example.com"])
+def test_a_key_does_not_move_without_the_address_of_the_buyer(service, admin, email) -> None:
+    refused = _post("", {"key": KEY, "move": True, "email": email}, admin)
+    assert (refused.status_code, refused.json()["code"]) == (400, "wrong_email")
+    assert service.asked("activate") == []
+
+
+def test_a_wrong_address_moves_nothing(service, admin) -> None:
+    service.answers["activate"] = licence.LicenceError("wrong_email")
+    refused = _post("", {"key": KEY, "move": True, "email": "other@example.com"}, admin)
+    assert (refused.status_code, refused.json()["code"]) == (400, "wrong_email")
+    assert Installation.load().licence_key_enc == ""
 
 
 def test_nothing_is_asked_before_the_end_date(service, admin) -> None:
