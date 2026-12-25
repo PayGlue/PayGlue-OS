@@ -313,24 +313,7 @@ const nextStep = computed(() => {
   return { text: 'Setup is complete. Every new purchase shows up in Events.', action: 'View events', to: `/t/${slug}/events`, done: true }
 })
 
-const thankYouKey = computed(() => `pg_ty_${session.activeTenantSlug}`)
-const thankYouDismissed = ref(false)
-
-const onboardingComplete = computed(
-  () => paymentEnabled.value && cmsEnabled.value && mappings.value.length > 0,
-)
-
-const showThankYou = computed(
-  () => onboardingComplete.value && !thankYouDismissed.value,
-)
-
-const dismissThankYou = () => {
-  localStorage.setItem(thankYouKey.value, '1')
-  thankYouDismissed.value = true
-}
-
 onMounted(async () => {
-  thankYouDismissed.value = Boolean(localStorage.getItem(thankYouKey.value))
   await loadDashboard()
 })
 </script>
@@ -351,31 +334,6 @@ onMounted(async () => {
           {{ pill.text }}
         </span>
       </div>
-
-      <!-- Thank You banner (einmalig nach erstem Onboarding) -->
-      <Transition
-        enter-active-class="transition-all duration-500 ease-out"
-        enter-from-class="opacity-0 -translate-y-2"
-        leave-active-class="transition-all duration-300 ease-in"
-        leave-to-class="opacity-0 -translate-y-2"
-      >
-        <div
-          v-if="showThankYou"
-          class="relative rounded-2xl border border-indigo-100 dark:border-indigo-500/30 bg-gradient-to-br from-indigo-50 to-white p-5 shadow-sm dark:border-indigo-500/20 dark:from-indigo-500/10 dark:to-slate-900"
-        >
-          <button
-            class="absolute right-4 top-4 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:text-slate-300"
-            aria-label="Dismiss"
-            @click="dismissThankYou"
-          >
-            <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          </button>
-          <p class="mb-1 text-base font-semibold text-slate-900 dark:text-slate-100">You're in. Thank you for being one of the first.</p>
-          <p class="max-w-xl text-sm text-slate-600 dark:text-slate-300">
-            We built PayGlue because we needed it ourselves. If anything feels off or something doesn't work the way you expect, reply directly to your welcome email, it goes straight to us.
-          </p>
-        </div>
-      </Transition>
 
       <!-- Two columns from phone width up. On a phone each card drops its icon
            row and its note and the number shrinks, so the four fit one screen

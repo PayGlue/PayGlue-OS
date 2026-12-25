@@ -8,7 +8,6 @@ compatibility_date = "2024-01-01"
 # Set these via Cloudflare dashboard (Workers > Settings > Variables)
 # or via: wrangler secret put RAILWAY_BACKEND_URL
 [vars]
-SUPABASE_PROJECT_REF = "your-supabase-project-ref"
 RAILWAY_BACKEND_URL = "https://your-backend.example.com"
 
 [[routes]]

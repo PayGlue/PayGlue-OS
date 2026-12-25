@@ -34,7 +34,7 @@ const emit = defineEmits<{
 
 const session = useSessionStore()
 
-const method = ref<'totp' | 'email' | null>(null)
+const method = ref<'email' | null>(null)
 const digits = ref(['', '', '', '', '', ''])
 const inputs = ref<(HTMLInputElement | null)[]>([])
 const requesting = ref(false)
@@ -66,7 +66,7 @@ const start = async () => {
   }
 }
 
-// Opening the dialog asks the backend which proof applies. Closing resets, so
+// Opening the dialog asks the backend for a code. Closing resets, so
 // a reopened dialog never shows a stale code or a stale error.
 watch(
   () => props.open,
@@ -137,12 +137,7 @@ const submit = async () => {
 
       <template v-else-if="method">
         <p class="mt-6 text-sm font-medium text-slate-700 dark:text-slate-300">
-          <template v-if="method === 'totp'">
-            Enter the current 6-digit code from your authenticator app.
-          </template>
-          <template v-else>
-            We sent a 6-digit code to your email address. It expires in 10 minutes.
-          </template>
+          We sent a 6-digit code to your email address. It expires in 10 minutes.
         </p>
 
         <div class="mt-3 flex gap-2" @paste="onPaste">

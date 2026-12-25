@@ -13,24 +13,9 @@ export interface TenantMembership {
   status: 'active' | 'suspended' | 'disabled' | 'paused'
 }
 
-export interface SessionBillingInfo {
-  plan: string
-  downgrade_detected_at: string | null
-  grace_period_ends_at: string | null
-  // PG-298: the three phases of a lapsed subscription. payment_failed_detected_at
-  // while the provider still retries the card, cancellation_detected_at once the
-  // subscription ended (subscription_grace_ends_at is 30 days after it), and
-  // lapsed_at once the grace period ran out and every workspace is paused.
-  payment_failed_detected_at: string | null
-  cancellation_detected_at: string | null
-  subscription_grace_ends_at: string | null
-  lapsed_at: string | null
-}
-
 export interface AuthSessionResponse {
   user: SessionUser
   memberships: TenantMembership[]
-  billing: SessionBillingInfo | null
 }
 
 export interface TenantCreateResponse {
@@ -218,31 +203,6 @@ export interface AuditEvent {
   target_id: string
   actor_membership_id: number | null
   metadata: Record<string, unknown>
-  created_at: string
-}
-
-export interface BillingProfile {
-  legal_name: string
-  billing_email: string
-  country_code: string
-  tax_id: string
-}
-
-export interface ServicePin {
-  code: string
-  created_at: string
-  expires_at: string
-  revoked_at: string | null
-}
-
-export interface SupportRequestSummary {
-  id: number
-  reference: string
-  /** What the customer called it. Empty on requests filed before the field existed. */
-  subject: string
-  topic: string
-  status: 'open' | 'in_progress' | 'done' | 'cancelled'
-  status_label: string
   created_at: string
 }
 

@@ -1,8 +1,9 @@
 # Changelog
 
-All notable changes to PayGlue-OS. The hosted product at
-[payglue.io](https://payglue.io) runs the same code and keeps its own,
-customer-facing changelog at [payglue.io/changelog](https://payglue.io/changelog).
+All notable changes to PayGlue-OS. Releases after v0.4.0 are described on the
+[releases page](https://github.com/PayGlue/PayGlue-OS/releases). The hosted
+product at [payglue.io](https://payglue.io) keeps its own changelog at
+[payglue.io/changelog](https://payglue.io/changelog).
 
 ## v0.4.0 — 2026-08-08
 

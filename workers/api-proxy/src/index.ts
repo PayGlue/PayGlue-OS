@@ -2,14 +2,8 @@
 // Licensed under the Business Source License 1.1, see LICENSE.md
 
 interface Env {
-  SUPABASE_PROJECT_REF: string
   RAILWAY_BACKEND_URL: string
   WEBHOOK_ENDPOINT_TOKEN: string
-}
-
-const SUPABASE_ROUTES: Record<string, string> = {
-  '/contact': '/functions/v1/send-contact',
-  '/withdrawal': '/functions/v1/send-withdrawal',
 }
 
 const CORS_HEADERS = {
@@ -68,18 +62,6 @@ export default {
         body: request.body,
       }))
       console.log(`[webhook] paypal tenant=${tenantSlug} → ${res.status}`)
-      return addCors(res)
-    }
-
-    const supabaseFn = SUPABASE_ROUTES[path]
-    if (supabaseFn) {
-      const target = new URL(`https://${env.SUPABASE_PROJECT_REF}.supabase.co${supabaseFn}`)
-      target.search = url.search
-      const res = await fetch(new Request(target.toString(), {
-        method: request.method,
-        headers: request.headers,
-        body: request.body,
-      }))
       return addCors(res)
     }
 

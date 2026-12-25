@@ -1,23 +1,12 @@
 // Copyright (c) 2026 PayGlue by André Nünninghoff
 // Licensed under the Business Source License 1.1, see LICENSE.md
-//
-// This file is maintained by hand and is never overwritten when the rest of
-// the source is updated. It carries the routes of the application itself, and
-// none of the ones that only make sense for a hosted service: no marketing or
-// legal pages, no dual-domain redirect, and no billing, plans or affiliate
-// route. There is no subscription to manage on an installation you run
-// yourself. The navigation and the banners that would link to those three ask
-// router.hasRoute() and leave the entry out when it is absent, so nothing
-// points at a route that does not exist here.
 
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteLocationNormalized } from 'vue-router'
 import { useSessionStore } from '../stores/session'
-import { capabilities, installationNeedsSetup } from '../lib/authProvider'
-import { supabase } from '../lib/supabase'
+import { installationNeedsSetup } from '../lib/authProvider'
 
 const LoginView = () => import('../views/LoginView.vue')
-const SignupView = () => import('../views/SignupView.vue')
 const DashboardEntryView = () => import('../views/DashboardEntryView.vue')
 const TenantSelectView = () => import('../views/TenantSelectView.vue')
 const TenantOnboardingView = () => import('../views/TenantOnboardingView.vue')
@@ -33,7 +22,6 @@ const PricingTableView = () => import('../views/PricingTableView.vue')
 
 const EventsView = () => import('../views/EventsView.vue')
 const PreferencesView = () => import('../views/PreferencesView.vue')
-const OnboardingThankYouView = () => import('../views/OnboardingThankYouView.vue')
 const ConnectionsOverviewView = () => import('../views/ConnectionsOverviewView.vue')
 const ConnectionGhostView = () => import('../views/ConnectionGhostView.vue')
 // The 8 payment providers now share one config-driven detail view.
@@ -41,11 +29,8 @@ const ConnectionDetailView = () => import('../views/ConnectionDetailView.vue')
 const ConnectionStripeView = () => import('../views/ConnectionStripeView.vue')
 const OrganizationView = () => import('../views/OrganizationView.vue')
 const SupportView = () => import('../views/SupportView.vue')
-const AuthCallbackView = () => import('../views/AuthCallbackView.vue')
-const AuthMfaChallengeView = () => import('../views/AuthMfaChallengeView.vue')
 const ResetPasswordView = () => import('../views/ResetPasswordView.vue')
 const AuthResetView = () => import('../views/AuthResetView.vue')
-const WelcomeView = () => import('../views/WelcomeView.vue')
 const SetupWizardView = () => import('../views/SetupWizardView.vue')
 
 const router = createRouter({
@@ -61,44 +46,22 @@ const router = createRouter({
     return { top: 0 }
   },
   routes: [
-    // The OSS app is the dashboard only -- there is no landing page here.
     {
       path: '/',
       redirect: { name: 'dashboard-entry' },
     },
     {
-      path: '/auth/callback',
-      name: 'auth-callback',
-      component: AuthCallbackView,
-    },
-    {
-      path: '/auth/mfa',
-      name: 'auth-mfa-challenge',
-      component: AuthMfaChallengeView,
-    },
-    {
       path: '/auth/reset',
       name: 'auth-reset',
       component: AuthResetView,
-      // PG-186: this view only ever calls supabase.auth.getSession()/
-      // updateUser() directly -- it never touches the Pinia session store.
-      // Letting the guard's session.bootstrap() run here anyway raced a
-      // fresh recovery session against our own backend session-sync call;
-      // any failure there (bootstrap()'s catch-all) signed the user back
-      // out before this view could read the session it just got from
-      // verifyOtp(), producing a misleading "invalid or expired" error on
-      // a code that had, in fact, just worked.
+      // The link is the proof here. Whoever is signed in in this browser may
+      // be somebody else, so their session is left alone.
       meta: { skipBootstrap: true },
     },
     {
       path: '/reset-password',
       name: 'reset-password',
       component: ResetPasswordView,
-    },
-    {
-      path: '/welcome',
-      name: 'welcome',
-      component: WelcomeView,
     },
     {
       // First run: the guard below sends everything here while this
@@ -112,11 +75,6 @@ const router = createRouter({
       path: '/login',
       name: 'login',
       component: LoginView,
-    },
-    {
-      path: '/signup',
-      name: 'signup',
-      component: SignupView,
     },
     {
       path: '/dashboard',
@@ -312,12 +270,6 @@ const router = createRouter({
       component: PreferencesView,
       meta: { requiresAuth: true, requiresTenantMatch: true },
     },
-    {
-      path: '/t/:tenantSlug/thank-you',
-      name: 'onboarding-thank-you',
-      component: OnboardingThankYouView,
-      meta: { requiresAuth: true, requiresTenantMatch: true },
-    },
     // Catch-all. The private repo renders a 404 page here; OSS has no
     // marketing pages, so an unknown path just goes back to the entry point
     // (which itself redirects to login when unauthenticated). Must stay last.
@@ -353,16 +305,6 @@ router.beforeEach(async (to) => {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
 
-  // Only asked where authenticator apps exist at all. An installation that
-  // keeps its own accounts has no second factor to step up to, and asking
-  // would mean reaching for an SDK that is not configured.
-  if (capabilities().mfa && to.name !== 'auth-mfa-challenge') {
-    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-    if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
-      return { name: 'auth-mfa-challenge' }
-    }
-  }
-
   if (
     session.memberships.length === 0 &&
     to.name !== 'tenant-onboarding' &&
@@ -378,9 +320,6 @@ router.beforeEach(async (to) => {
       return { name: 'tenant-select' }
     }
 
-    // PG-141: a paused tenant stays in the switcher (so it's still visible
-    // and reachable for an upgrade), but every other route bounces to the
-    // paused-state page instead of the normal dashboard.
     if (membership.status === 'paused' && to.name !== 'tenant-paused') {
       return { name: 'tenant-paused', params: { tenantSlug: routeTenantSlug } }
     }

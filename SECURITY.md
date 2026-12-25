@@ -64,7 +64,7 @@ There is no internal credential lookup endpoint exposed over HTTP. Credential ac
 
 ### Authentication
 
-Dashboard API endpoints use JWT tokens issued by Supabase Auth (ES256 algorithm). Tokens are verified against JWKS keys and scoped to the authenticated tenant. Cross-tenant access is prevented by tenant-scoped permission classes on every view.
+Accounts live in the installation's own database. Passwords are hashed by Django, and signing in returns a short-lived signed token. Changing a password retires every token issued before it. The first account can be created only while there is none, everyone else needs an invitation. Deleting a publication or an account asks for a code sent by email. Cross-tenant access is prevented by tenant-scoped permission classes on every view.
 
 ---
 

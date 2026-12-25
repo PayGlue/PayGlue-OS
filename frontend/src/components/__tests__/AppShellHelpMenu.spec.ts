@@ -62,8 +62,7 @@ describe('AppShell help menu', () => {
 
     await waitFor(() => expect(screen.getAllByText('Support').length).toBeGreaterThan(0))
 
-    // Support is tenant-scoped: it is the page carrying the service pin, which
-    // is why a generic support.payglue.io link would be the wrong target.
+    // The help page of this installation, not somebody else's support desk.
     const support = screen.getAllByRole('link', { name: /Support/ })[0]
     expect(support.getAttribute('href')).toContain('/t/tenant-a/support')
 

@@ -25,7 +25,7 @@ I run a several german Ghost blogs and wanted to accept payments through LemonSq
 
 Your existing Stripe setup stays untouched. PayGlue runs next to it and only covers what Ghost can't do natively.
 
-> **Status:** Open beta. This repo contains the exact code running the hosted product at [payglue.io](https://payglue.io). Rather not run it yourself? The hosted version is the same code, minus the ops. See the [changelog](CHANGELOG.md) for what changed.
+> **Status:** Open beta. This is the core of [payglue.io](https://payglue.io): everything between a purchase and a Ghost membership, for running it yourself. The billing, support and account services around the hosted product are not part of it. Rather not run it yourself? The hosted version does that for you. See the [changelog](CHANGELOG.md) for what changed.
 
 ## 🎬 The whole product in one minute
 
@@ -35,7 +35,7 @@ A purchase at your payment provider, a member in Ghost. That is the whole produc
 
 ## 👀 See it running before you clone anything
 
-The best pitch is a working paywall. All of these are live, powered by this codebase (yes, we eat our own dog food, it pays our bills):
+The best pitch is a working paywall. All of these are live on PayGlue (yes, we eat our own dog food, it pays our bills):
 
 | Try it | What you'll see |
 | --- | --- |
@@ -70,7 +70,7 @@ Customer pays  →  Provider sends signed webhook  →  PayGlue verifies signatu
 
 ## 🚀 Quickstart (self-hosting)
 
-Self-hosting is free, no license fee, no catch. You need Docker, a running Ghost instance, an account with at least one payment provider, and about one coffee's worth of time. **No external account is required to sign in**: the installation keeps its own accounts unless you tell it otherwise.
+Self-hosting is free for up to three publications per installation. You need Docker, a running Ghost instance, an account with at least one payment provider, and about one coffee's worth of time. **No external account is required to sign in**: the installation keeps its own accounts.
 
 ```bash
 git clone https://github.com/PayGlue/PayGlue-OS.git
@@ -91,7 +91,7 @@ Then open the dashboard at `http://localhost:5173`. On first run it walks you th
 
 That first-run screen appears only while the installation has no account. Once one exists, the address shows the normal sign-in page and there is no way back in except by invitation, which is checked on the server rather than in the browser.
 
-The complete walkthrough, including per-provider setup, auth options, and recommended services for Postgres/Redis/deployment, lives in **[SETUP.md](SETUP.md)**. Full product documentation is at **[docs.payglue.io](https://docs.payglue.io)**, written for the hosted version but the walkthroughs apply to self-hosted installs just the same.
+The complete walkthrough, including per-provider setup, outgoing mail, and recommended services for Postgres/Redis/deployment, lives in **[SETUP.md](SETUP.md)**. Full product documentation is at **[docs.payglue.io](https://docs.payglue.io)**, written for the hosted version but the walkthroughs apply to self-hosted installs just the same.
 
 <details>
 <summary><b>Stack at a glance</b></summary>
@@ -100,7 +100,7 @@ The complete walkthrough, including per-provider setup, auth options, and recomm
 | --- | --- |
 | Frontend | Vue 3 + TypeScript, Cloudflare Pages |
 | Backend | Django + Celery, Python 3.13+ |
-| Auth | Accounts kept by the installation, or Supabase Auth (ES256 JWT) / any JWKS-compatible issuer |
+| Auth | Accounts kept by the installation |
 | Database | PostgreSQL |
 | Queue / Cache | Redis |
 | Webhook proxy | Cloudflare Workers (included), or any reverse proxy |
@@ -153,4 +153,4 @@ Somewhere in this source code hides a small thank-you for people who actually re
 
 ## 📄 License
 
-Business Source License 1.1, converting to Apache 2.0 four years after each version's release. Self-hosting for your own Ghost site is free. Offering PayGlue as a managed service to others requires a commercial license. Details: [LICENSE.md](LICENSE.md)
+Business Source License 1.1, converting to Apache 2.0 four years after each version's release. Self-hosting is free for up to three publications per installation. Offering PayGlue as a managed service to others requires a commercial license. Details: [LICENSE.md](LICENSE.md)

@@ -4,7 +4,6 @@
 import axios, { AxiosError } from 'axios'
 import type {
   AuditEvent,
-  BillingProfile,
   AuthSessionResponse,
   ChangelogBellEntry,
   IntegrationConfig,
@@ -15,8 +14,6 @@ import type {
   ProductMapping,
   DeliveryHealthSummary,
   ReplayWebhookEventResult,
-  ServicePin,
-  SupportRequestSummary,
   TeamMember,
   TenantCreateResponse,
   TenantMembership,
@@ -97,7 +94,7 @@ const isLikelyNetworkError = (error: AxiosError): boolean => {
   )
 }
 
-const toActionableApiError = (error: unknown): ApiHttpError => {
+export const toActionableApiError = (error: unknown): ApiHttpError => {
   if (error instanceof AxiosError && isLikelyNetworkError(error)) {
     return new ApiHttpError(
       'Unable to reach backend API from frontend. Check VITE_API_BASE_URL/proxy and backend availability.',
@@ -120,56 +117,17 @@ export const postAuthSession = async (idToken: string): Promise<AuthSessionRespo
   }
 }
 
-export const generateMfaBackupCodes = async (idToken: string): Promise<{ codes: string[] }> => {
-  try {
-    const { data } = await api.post<{ codes: string[] }>('/api/v1/auth/mfa/backup-codes', null, {
-      headers: { Authorization: `Bearer ${idToken}` },
-    })
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
-export const getMfaBackupCodesStatus = async (idToken: string): Promise<{ remaining: number }> => {
-  try {
-    const { data } = await api.get<{ remaining: number }>('/api/v1/auth/mfa/backup-codes', {
-      headers: { Authorization: `Bearer ${idToken}` },
-    })
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
-export const verifyMfaBackupCode = async (
-  idToken: string,
-  code: string,
-): Promise<{ valid: boolean }> => {
-  try {
-    const { data } = await api.post<{ valid: boolean }>(
-      '/api/v1/auth/mfa/backup-codes/verify',
-      { code },
-      { headers: { Authorization: `Bearer ${idToken}` } },
-    )
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
 /** PG-203 step-up ("sudo mode"). `purpose` scopes the confirmation: a grant
  * earned for one action cannot be spent on another. */
 export type StepUpPurpose = 'delete_account' | 'owner_transfer'
 
-/** Which proof the account will be asked for. `totp` when an authenticator is
- * enrolled (no email sent), `email` otherwise. */
+/** Sends a confirmation code to the account's own address. */
 export const requestStepUp = async (
   idToken: string,
   purpose: StepUpPurpose,
-): Promise<{ method: 'totp' | 'email'; challenge_id: string }> => {
+): Promise<{ method: 'email' }> => {
   try {
-    const { data } = await api.post<{ method: 'totp' | 'email'; challenge_id: string }>(
+    const { data } = await api.post<{ method: 'email' }>(
       '/api/v1/auth/step-up/request',
       { purpose },
       { headers: { Authorization: `Bearer ${idToken}` } },
@@ -720,230 +678,6 @@ export const listAuditEvents = async (
   }
 }
 
-export const getBillingProfile = async (
-  tenantSlug: string,
-  idToken: string,
-): Promise<BillingProfile> => {
-  try {
-    const { data } = await api.get<BillingProfile>(tenantPath(tenantSlug, 'billing'), {
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-      },
-    })
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
-export type BillingProfilePayload = BillingProfile
-
-export const updateBillingProfile = async (
-  tenantSlug: string,
-  idToken: string,
-  payload: BillingProfilePayload,
-): Promise<BillingProfile> => {
-  try {
-    const { data } = await api.put<BillingProfile>(tenantPath(tenantSlug, 'billing'), payload, {
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-      },
-    })
-    return data
-  } catch (error) {
-    throw extractApiError(error)
-  }
-}
-
-export const getServicePin = async (
-  tenantSlug: string,
-  idToken: string,
-): Promise<ServicePin | null> => {
-  try {
-    const { data } = await api.get<{ pin: ServicePin | null }>(
-      tenantPath(tenantSlug, 'service-pin'),
-      { headers: { Authorization: `Bearer ${idToken}` } },
-    )
-    return data.pin
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
-export const generateServicePin = async (
-  tenantSlug: string,
-  idToken: string,
-): Promise<ServicePin> => {
-  try {
-    const { data } = await api.post<{ pin: ServicePin }>(
-      tenantPath(tenantSlug, 'service-pin'),
-      undefined,
-      { headers: { Authorization: `Bearer ${idToken}` } },
-    )
-    return data.pin
-  } catch (error) {
-    throw extractApiError(error)
-  }
-}
-
-export const revokeServicePin = async (tenantSlug: string, idToken: string): Promise<void> => {
-  try {
-    await api.delete(tenantPath(tenantSlug, 'service-pin'), {
-      headers: { Authorization: `Bearer ${idToken}` },
-    })
-  } catch (error) {
-    throw extractApiError(error)
-  }
-}
-
-export const getPolarSubscriptions = async (
-  tenantSlug: string,
-  idToken: string,
-): Promise<{ subscriptions: Record<string, unknown>[] }> => {
-  try {
-    const { data } = await api.get<{ subscriptions: Record<string, unknown>[] }>(
-      tenantPath(tenantSlug, 'billing/subscription'),
-      { headers: { Authorization: `Bearer ${idToken}` } },
-    )
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
-export const getPolarInvoices = async (
-  tenantSlug: string,
-  idToken: string,
-): Promise<{ invoices: Record<string, unknown>[] }> => {
-  try {
-    const { data } = await api.get<{ invoices: Record<string, unknown>[] }>(
-      tenantPath(tenantSlug, 'billing/invoices'),
-      { headers: { Authorization: `Bearer ${idToken}` } },
-    )
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
-export type TenantUsage = {
-  plan: string | null
-  // PG-183: tester accounts (redeemed a PayGlue license code) have no Creem sub.
-  is_tester?: boolean
-  tester_access_expires_at?: string | null
-  // PG-210: which founding batch this account joined and the rate it locked.
-  // Both null for anyone who is not a Founding Member, and for accounts
-  // created before the stamp existed.
-  founding_tier?: number | null
-  founding_monthly_eur?: number | null
-  usage: Record<string, { used: number; limit: number | null }>
-}
-
-export const getTenantUsage = async (
-  tenantSlug: string,
-  idToken: string,
-): Promise<TenantUsage> => {
-  try {
-    const { data } = await api.get<TenantUsage>(
-      tenantPath(tenantSlug, 'billing/usage'),
-      { headers: { Authorization: `Bearer ${idToken}` } },
-    )
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
-export const getCreemSubscription = async (
-  tenantSlug: string,
-  idToken: string,
-): Promise<{ subscriptions: Record<string, unknown>[]; portal_link: string | null }> => {
-  try {
-    const { data } = await api.get<{ subscriptions: Record<string, unknown>[]; portal_link: string | null }>(
-      tenantPath(tenantSlug, 'billing/creem-subscription'),
-      { headers: { Authorization: `Bearer ${idToken}` } },
-    )
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
-export const getCreemInvoices = async (
-  tenantSlug: string,
-  idToken: string,
-): Promise<{ invoices: Record<string, unknown>[]; portal_link: string | null }> => {
-  try {
-    const { data } = await api.get<{ invoices: Record<string, unknown>[]; portal_link: string | null }>(
-      tenantPath(tenantSlug, 'billing/creem-invoices'),
-      { headers: { Authorization: `Bearer ${idToken}` } },
-    )
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
-// If the caller already has an active subscription, the backend switches
-// it in place (Creem prorates automatically) and returns `updated` instead
-// of a checkout_url -- there's nothing to redirect to, the plan change
-// already happened.
-export type CreemCheckoutSessionResult =
-  | { checkout_url: string }
-  | { updated: true; subscription: Record<string, unknown> }
-
-export const createCreemCheckoutSession = async (
-  tenantSlug: string,
-  idToken: string,
-  params: { planKey: 'solo' | 'studio' | 'agency'; interval: 'monthly' | 'annual'; returnUrl: string },
-): Promise<CreemCheckoutSessionResult> => {
-  try {
-    const { data } = await api.post<CreemCheckoutSessionResult>(
-      tenantPath(tenantSlug, 'billing/creem-checkout-session'),
-      { plan_key: params.planKey, interval: params.interval, return_url: params.returnUrl },
-      { headers: { Authorization: `Bearer ${idToken}` } },
-    )
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
-// PG-298: same checkout, no tenant in the path. For an account whose every
-// workspace is paused after a lapsed subscription: the tenant-scoped endpoint
-// answers 404 for a paused workspace, this one only needs the owner.
-export const createAccountPlanCheckout = async (
-  idToken: string,
-  params: { planKey: 'solo' | 'studio' | 'agency'; interval: 'monthly' | 'annual'; returnUrl: string },
-): Promise<CreemCheckoutSessionResult> => {
-  try {
-    const { data } = await api.post<CreemCheckoutSessionResult>(
-      '/api/v1/billing/plan-checkout',
-      { plan_key: params.planKey, interval: params.interval, return_url: params.returnUrl },
-      { headers: { Authorization: `Bearer ${idToken}` } },
-    )
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
-export const cancelCreemSubscription = async (
-  tenantSlug: string,
-  idToken: string,
-): Promise<Record<string, unknown>> => {
-  try {
-    const { data } = await api.post<Record<string, unknown>>(
-      tenantPath(tenantSlug, 'billing/creem-cancel-subscription'),
-      null,
-      { headers: { Authorization: `Bearer ${idToken}` } },
-    )
-    return data
-  } catch (error) {
-    throw toActionableApiError(error)
-  }
-}
-
 export const getPayPalProducts = async (
   tenantSlug: string,
   idToken: string,
@@ -1229,30 +963,6 @@ export const checkHeaderScript = async (
     { headers: { Authorization: `Bearer ${idToken}` } },
   )
   return data
-}
-
-export const listSupportRequests = async (
-  tenantSlug: string,
-  idToken: string,
-): Promise<SupportRequestSummary[]> => {
-  const { data } = await api.get<{ requests: SupportRequestSummary[] }>(
-    tenantPath(tenantSlug, 'support/requests'),
-    { headers: { Authorization: `Bearer ${idToken}` } },
-  )
-  return data.requests
-}
-
-export const createSupportRequest = async (
-  tenantSlug: string,
-  idToken: string,
-  payload: { name: string; email: string; subject: string; message: string; topic: string },
-): Promise<SupportRequestSummary> => {
-  const { data } = await api.post<{ request: SupportRequestSummary }>(
-    tenantPath(tenantSlug, 'support/requests'),
-    payload,
-    { headers: { Authorization: `Bearer ${idToken}` } },
-  )
-  return data.request
 }
 
 /**

@@ -6,7 +6,6 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PayGlueLogo from './PayGlueLogo.vue'
 import CommandPalette, { type PaletteItem } from './CommandPalette.vue'
-import GracePeriodBanner from './GracePeriodBanner.vue'
 import ShellExtras from './ShellExtras.vue'
 import { useSessionStore } from '../stores/session'
 import { usePageResetStore } from '../stores/pageReset'
@@ -159,13 +158,9 @@ const pageTitles: Record<string, { title: string; description: string }> = {
   'connection-patreon': { title: 'Patreon', description: 'Connect Patreon so active pledges grant Ghost access automatically.' },
   events: { title: 'Webhook Events', description: 'Every purchase PayGlue received, newest first.' },
   mappings: { title: 'Product Mapping', description: 'Overview of all configured product-to-Ghost action mappings.' },
-  billing: { title: 'Billing', description: 'Your PayGlue plan and invoices.' },
-  plans: { title: 'Plans & Pricing', description: 'Compare plans and upgrade or downgrade your subscription.' },
   team: { title: 'Team', description: 'Who can work on this publication.' },
   organization: { title: 'Publication', description: 'Manage your publication identifier and danger zone.' },
-  support: { title: 'Support', description: 'Ask us anything about your setup.' },
-  documents: { title: 'Documents', description: 'Our contracts and legal papers to download.' },
-  affiliate: { title: 'Affiliate', description: 'Earn 40% on everyone you bring to PayGlue.' },
+  support: { title: 'Support', description: 'Where to find help.' },
   preferences: { title: 'Preferences', description: 'Account and workspace preferences.' },
   installation: { title: 'Installation', description: 'Copy embed snippets and validate hosted pricing render.' },
   pricing: { title: 'Pricing Tables', description: 'Build and embed pricing tables for your Ghost site.' },
@@ -305,7 +300,7 @@ const activeSectionKey = computed(() => {
   if (p.includes('/connection')) return 'connections'
   if (p.includes('/events') || p.includes('/mappings')) return 'analytics'
   if (p.includes('/installation') || p.includes('/buttons') || p.includes('/paywall') || p.includes('/pricing')) return 'installation'
-  if (p.includes('/team') || p.includes('/billing') || p.includes('/plans') || p.includes('/affiliate') || p.includes('/preferences') || p.includes('/organization') || p.includes('/support') || p.includes('/documents')) return 'settings'
+  if (p.includes('/team') || p.includes('/preferences') || p.includes('/organization') || p.includes('/support')) return 'settings'
   return 'dashboard'
 })
 
@@ -369,20 +364,9 @@ const settingsTabs = computed<TabItem[]>(() => {
   if (!slug) return []
   return [
     { label: 'Team', to: `/t/${slug}/team` },
-    // Billing, Plans and Affiliate belong to the hosted service, not to the
-    // software. A self-hosted build has no such routes, so these three drop
-    // out the same way Documents does below.
-    ...(router.hasRoute('billing') ? [{ label: 'Billing', to: `/t/${slug}/billing` }] : []),
-    ...(router.hasRoute('plans') ? [{ label: 'Plans', to: `/t/${slug}/plans` }] : []),
-    ...(router.hasRoute('affiliate') ? [{ label: 'Affiliate', to: `/t/${slug}/affiliate` }] : []),
     { label: 'Preferences', to: `/t/${slug}/preferences` },
     { label: 'Publication', to: `/t/${slug}/organization` },
     { label: 'Support', to: `/t/${slug}/support` },
-    // Documents is the DPA/legal-download tab -- PayGlue-company paperwork,
-    // not product. The OSS router deliberately has no such route, so gating
-    // on hasRoute makes the tab disappear there without a fork of this file.
-    // Same graceful-degradation pattern PreferencesView uses for 'goodbye'.
-    ...(router.hasRoute('documents') ? [{ label: 'Documents', to: `/t/${slug}/documents` }] : []),
   ]
 })
 
@@ -454,7 +438,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
 // Pages that bring their own heading and description already say it once.
 // The phone header shows the sentence only where the page itself has none,
 // instead of the same statement twice (PG-402).
-const PAGES_WITHOUT_OWN_HEADING = new Set(['dashboard', 'documents', 'support'])
+const PAGES_WITHOUT_OWN_HEADING = new Set(['dashboard', 'support'])
 const showMobileDescription = computed(() => PAGES_WITHOUT_OWN_HEADING.has(String(route.name ?? '')))
 
 const pageMeta = computed(() => {
@@ -484,14 +468,11 @@ const displayTenant = (slug: string | null | undefined) => {
 const signOut = async () => {
   mobileSidebarOpen.value = false
   accountPopupOpen.value = false
-  session.clearSession()
+  await session.signOut()
   await router.push('/login')
 }
 
 const accountDisplayName = computed(() => {
-  const meta = session.user?.user_metadata ?? {}
-  const first = meta.first_name as string | undefined
-  if (first?.trim()) return first.trim()
   const email = session.user?.email ?? ''
   return email.split('@')[0] || 'Account'
 })
@@ -924,7 +905,6 @@ watch(
         </header>
 
         <main class="min-w-0 flex-1 overflow-x-clip p-4 sm:p-6">
-          <GracePeriodBanner />
           <div v-if="justLinkedProvider" class="mb-4 flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
             <span>Your {{ justLinkedProviderLabel }} account has been linked to your existing PayGlue account.</span>
             <button type="button" class="shrink-0 text-emerald-600 hover:text-emerald-900" @click="justLinkedProvider = null">

@@ -5,10 +5,10 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useSessionStore } from '../stores/session'
-import { authMode, getSession } from '../lib/authProvider'
-import { supabase } from '../lib/supabase'
+import { getSession } from '../lib/authProvider'
 import { api, createTenant, updateIntegrationConfig, setIntegrationCredentials } from '../lib/api'
 import { isPlanLimitError, planKeyFromError } from '../lib/planUpgrade'
+import AppShell from '../components/AppShell.vue'
 import PayGlueLogo from '../components/PayGlueLogo.vue'
 import UpgradeBanner from '../components/UpgradeBanner.vue'
 import { appDisplayHost } from '../lib/publicUrls'
@@ -19,6 +19,12 @@ const appHost = appDisplayHost()
 const session = useSessionStore()
 const router = useRouter()
 const route = useRoute()
+
+// The first publication is part of the setup and stands on its own. Every
+// further one is added from inside the dashboard, with the navigation around
+// it. Decided once on arrival: creating the first one must not swap the page
+// halfway through.
+const inDashboard = session.memberships.length > 0
 
 const initialStep = Number(route.query.step) as 1 | 2 | 3
 const step = ref<1 | 2 | 3>([1, 2, 3].includes(initialStep) ? initialStep : 1)
@@ -78,49 +84,17 @@ const createOrg = async () => {
     return
   }
 
-  // The two inserts below write the same publication a second time, into
-  // Supabase tables that nothing reads back except the line fetching the id it
-  // just wrote. The record that counts is the one createTenant() makes, which
-  // the backend builds atomically together with the membership and the billing
-  // account.
-  //
-  // Kept for the hosted installation, where these rows exist and have existed
-  // for a long time, and skipped where there is no PostgREST to write to at
-  // all (PG-237). Removing them outright is a separate decision with its own
-  // change, because it touches the live sign-up path.
-  if (authMode() === 'supabase') {
-    const { error } = await supabase.from('tenants').insert({
-      slug: slug.value,
-      name: orgName.value.trim(),
-      owner_id: authSession.userId,
-    })
-
-    if (error) {
-      createError.value = error.message
-      isCreating.value = false
-      return
-    }
-
-    await supabase.from('tenant_members').insert({
-      tenant_id: (await supabase.from('tenants').select('id').eq('slug', slug.value).single())
-        .data?.id,
-      user_id: authSession.userId,
-      role: 'owner',
-    })
-  }
-
   try {
     await createTenant(authSession.accessToken, { slug: slug.value })
   } catch (err) {
     const isAlreadyExists =
       err instanceof Error && err.message.toLowerCase().includes('already exists')
     if (!isAlreadyExists) {
-      const status = (err as { status?: number })?.status
       if (isPlanLimitError(err)) {
         createError.value = err.message
         createErrorPlan.value = planKeyFromError(err)
       } else {
-        createError.value = `Backend sync failed [${status ?? '?'}]: ${err instanceof Error ? err.message : String(err)}`
+        createError.value = err instanceof Error ? err.message : 'Could not create the publication.'
         createErrorPlan.value = null
       }
       isCreating.value = false
@@ -281,7 +255,7 @@ const providers: OnboardingProvider[] = [
 const selectedProvider = ref<string | null>(null)
 
 // PG-402: every provider goes on to its own connection page. Only Polar did,
-// everyone else landed on the thank-you page or the overview and had to find
+// everyone else landed on the overview and had to find
 // the provider they had just picked again.
 const goToDashboard = () => {
   const provider = selectedProvider.value
@@ -294,11 +268,11 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+  <component :is="inDashboard ? AppShell : 'div'" :class="inDashboard ? '' : 'flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12'">
     <section class="w-full max-w-lg">
 
       <!-- Logo -->
-      <div class="mb-8 text-center">
+      <div v-if="!inDashboard" class="mb-8 text-center">
         <a href="/"><PayGlueLogo size="lg" /></a>
       </div>
 
@@ -433,7 +407,7 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
 
         <div class="mt-4 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
           <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 flex-shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <p class="text-xs text-slate-500">Your credentials are encrypted at rest, stored in the EU, and never shared with third parties.</p>
+          <p class="text-xs text-slate-500">Your keys are stored encrypted on this installation and never leave it, except to talk to Ghost.</p>
         </div>
 
         <div class="mt-4 flex gap-3">
@@ -536,5 +510,5 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
       </div>
 
     </section>
-  </div>
+  </component>
 </template>

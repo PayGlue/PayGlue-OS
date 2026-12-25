@@ -14,14 +14,6 @@ import { createPinia, setActivePinia } from 'pinia'
 vi.mock('../../lib/authProvider', () => ({
   bootstrapFirstAccount: vi.fn(),
   installationNeedsSetup: vi.fn(() => true),
-  capabilities: vi.fn(() => ({
-    magicLink: false,
-    oauth: false,
-    mfa: false,
-    emailChange: false,
-    passwordSignIn: true,
-    profileMetadata: false,
-  })),
 }))
 
 import { bootstrapFirstAccount, installationNeedsSetup } from '../../lib/authProvider'
@@ -45,8 +37,7 @@ const renderWizard = async () => {
   return router
 }
 
-const chooseLocal = async () => {
-  await fireEvent.click(screen.getByText(/just trying it out on this device/i))
+const openAccountStep = async () => {
   await fireEvent.click(screen.getByRole('button', { name: /continue/i }))
 }
 
@@ -67,27 +58,9 @@ describe('SetupWizardView', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 
-  it('will not continue until a way to sign in has been picked', async () => {
-    await renderWizard()
-    expect(screen.getByRole('button', { name: /continue/i })).toBeDisabled()
-    await fireEvent.click(screen.getByText(/just trying it out on this device/i))
-    expect(screen.getByRole('button', { name: /continue/i })).not.toBeDisabled()
-  })
-
-  it('offers instructions rather than fields for a hosted provider', async () => {
-    await renderWizard()
-    await fireEvent.click(screen.getByText(/running this on a server/i))
-    await fireEvent.click(screen.getByRole('button', { name: /continue/i }))
-
-    // Those values are read when the dashboard is built, so a form asking for
-    // them would be a form that cannot work.
-    expect(screen.getByText(/VITE_SUPABASE_URL/)).toBeInTheDocument()
-    expect(screen.queryByLabelText(/project url/i)).not.toBeInTheDocument()
-  })
-
   it('states the password rule the backend actually enforces', async () => {
     await renderWizard()
-    await chooseLocal()
+    await openAccountStep()
     // Django asks for ten, and a screen promising eight would be overruled by
     // the server on submit.
     expect(screen.getByText(/at least 10 characters/i)).toBeInTheDocument()
@@ -95,7 +68,7 @@ describe('SetupWizardView', () => {
 
   it('refuses to submit a password that does not match its confirmation', async () => {
     await renderWizard()
-    await chooseLocal()
+    await openAccountStep()
 
     await fireEvent.update(screen.getByLabelText(/^email$/i), 'owner@example.com')
     await fireEvent.update(screen.getByLabelText(/^password$/i), 'a-long-enough-one')
@@ -113,7 +86,7 @@ describe('SetupWizardView', () => {
       email: 'owner@example.com',
     })
     const router = await renderWizard()
-    await chooseLocal()
+    await openAccountStep()
 
     await fireEvent.update(screen.getByLabelText(/^email$/i), 'owner@example.com')
     await fireEvent.update(screen.getByLabelText(/^password$/i), 'a-long-enough-one')
@@ -130,11 +103,9 @@ describe('SetupWizardView', () => {
     // The three rules that cannot be judged in the browser arrive this way, so
     // the message has to survive the trip rather than be replaced by a generic
     // one.
-    vi.mocked(bootstrapFirstAccount).mockRejectedValue({
-      response: { data: { password: ['This password is too common.'] } },
-    })
+    vi.mocked(bootstrapFirstAccount).mockRejectedValue(new Error('This password is too common.'))
     await renderWizard()
-    await chooseLocal()
+    await openAccountStep()
 
     await fireEvent.update(screen.getByLabelText(/^email$/i), 'owner@example.com')
     await fireEvent.update(screen.getByLabelText(/^password$/i), 'password12345')

@@ -10,6 +10,7 @@ Step-by-step instructions for connecting Ghost, payment providers, and deploying
 ## Contents
 
 - [Signing in](#signing-in)
+- [Publications](#publications)
 - [Infrastructure overview](#infrastructure-overview)
 - [Ghost connection](#ghost-connection)
 - [Polar](#polar)
@@ -20,95 +21,77 @@ Step-by-step instructions for connecting Ghost, payment providers, and deploying
 
 ## Signing in
 
-You choose this once, on the first run, and it is the only part of PayGlue that
-works differently depending on how you run it. Everything else, including
-running several publications of your own, is the same either way.
-
-### Accounts kept by this installation
-
-The default. `LOCAL_AUTH_ENABLED=1`, which is what `docker-compose.yml` sets, and
-nothing else to configure. The first time you open the dashboard it asks you to
-create an account, and that screen closes for good the moment one exists.
+Accounts live in your installation, there is nothing to sign up for anywhere
+else. The first time you open the dashboard it asks you to create an account,
+and that screen closes for good the moment one exists.
 
 The check for that is a count of the rows in your database, not a flag the
 browser sends. An installation that faces the internet with an open
 registration endpoint is the easiest way there is to lose it, so there is no way
 to reopen that screen short of emptying the table yourself.
 
-Everyone after the first person arrives by invitation.
+Everyone after the first person arrives by invitation: they get an email with a
+link to set their password.
 
-**Configure outbound mail, or accept the consequence.** A password reset is sent
-by email. Without a working mail setup, a forgotten password can only be fixed
-from the command line:
+### Outgoing mail
+
+Invitations, password links, confirmation codes for deleting something and
+alerts about failed deliveries all go out by email. Set these in `.env`:
 
 ```bash
-docker compose exec web python manage.py shell -c "
-from payglue_backend.tenants.models import UserProfile
-from payglue_backend.authn import local_identity
-local_identity.set_password(UserProfile.objects.get(email='you@example.com'), 'a-new-password')
-"
+RESEND_API_KEY=your-key
+DEFAULT_FROM_EMAIL=PayGlue <team@your-domain.example>
+PUBLIC_APP_BASE_URL=https://payglue.your-domain.example
 ```
 
-That is fine on your own machine. On a server with other people on it, set
-`RESEND_API_KEY` or point `EMAIL_BACKEND` at your own SMTP before you invite
-anybody.
+`PUBLIC_APP_BASE_URL` is where the dashboard is reachable. Links in mails point
+there, and without it no invitation is sent.
 
-**What you do not get:** authenticator apps, magic links, and sign-in with
-Google or GitHub. Those are features of a hosted identity provider, and half an
-implementation would be worse than none, so the dashboard leaves those sections
-out entirely rather than showing buttons that fail. Confirming something
-destructive still asks for a second factor: it falls back to a one-time code by
-email.
+To try things out without a mail account, set
+`EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend`. Mails then show
+up in the log, links included: `docker compose logs web`.
+
+Without working mail, a forgotten password can still be replaced on the server:
+
+```bash
+docker compose exec web python manage.py set_account_password you@example.com
+```
+
+### Passwords
 
 Passwords are checked against Django's standard validators. At least ten
 characters, not entirely numeric, not too close to your email address, and not
 one of the twenty thousand that appear in every leak.
 
-### A hosted identity provider
+### Coming from an installation with Supabase sign-in
 
-Set `LOCAL_AUTH_ENABLED=0` and point the backend at your own Supabase project,
-or any issuer that publishes a JWKS endpoint:
+Version 2.0 signs people in with the accounts it keeps itself. Your
+publications, connections and team stay as they are. Nobody has a password here
+yet, so everyone opens **Forgot your password?** once and sets one through the
+link in the mail, or you set the first one on the server with the command above.
 
-```bash
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_JWKS_URL=https://your-project.supabase.co/auth/v1/.well-known/jwks.json
-```
+---
 
-The dashboard needs two more, and these are read **when it is built**, not when
-it runs, so they belong in `frontend/.env` and take effect after a rebuild:
+## Publications
 
-```bash
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-publishable-key
-```
-
-The publishable key is the one meant for the browser and ships inside the
-bundle. The service role key does not belong here.
-
-With this you get authenticator apps, magic links, and social sign-in, and you
-create your first account in the provider itself rather than in the wizard.
-
-### Switching later
-
-Both are the same application, so switching is a configuration change and a
-restart. What does not travel is the accounts: a password kept here is not
-known to a hosted provider, and the other way round. Whoever signed in one way
-signs up again the other way.
+An installation runs up to three publications for free. The limit counts
+publications, nothing inside them: products, members, team and deliveries are
+not limited. An installation that already has more keeps all of them running, it
+only cannot add another one.
 
 ---
 
 ## Infrastructure overview
 
-PayGlue needs four things running before you connect any payment provider:
+PayGlue needs three things running before you connect any payment provider:
 
 | Component | Purpose | Recommended options |
 |---|---|---|
 | PostgreSQL | Main database | Neon (free tier), Supabase (free tier), Railway, self-hosted |
 | Redis | Celery task queue and cache | Upstash (free tier), Railway, self-hosted |
-| Auth (JWT/JWKS) | Dashboard login | Supabase Auth (free tier), self-hosted GoTrue |
 | Backend host | Runs Django + Celery | Railway, Render, Fly.io, any VPS with Docker |
 
-For a fully local setup, `docker compose up` brings up PostgreSQL and Redis automatically. You still need a JWT issuer for dashboard auth — Supabase free tier covers this without additional cost.
+For a fully local setup, `docker compose up` brings up PostgreSQL and Redis automatically.
 
 ### Deployment tips
 
@@ -210,8 +193,7 @@ The Cloudflare Worker acts as a secure reverse proxy between payment providers a
 2. Edit `wrangler.toml` with your values:
    ```toml
    [vars]
-   SUPABASE_PROJECT_REF = "your-supabase-project-ref"
-   RAILWAY_BACKEND_URL  = "https://your-backend.example.com"
+   RAILWAY_BACKEND_URL = "https://your-backend.example.com"
 
    [[routes]]
    pattern = "api.your-domain.com/*"
