@@ -231,6 +231,49 @@ def notify_admin_review_needed(billing_account: BillingAccount, reason: str) -> 
         )
 
 
+def notify_admin_unlinked_checkout(
+    checkout: dict, billing_account, email: str, sandbox: bool = False
+) -> None:
+    """A checkout for an email that already has an account, not started from
+    the dashboard.
+
+    The webhook does not touch the account in that case, because the email in
+    the checkout is typed in by the buyer and proves nothing about who owns
+    the account. This mail is the cue to check the purchase and link it by
+    hand if it really was the customer. Best-effort, like every internal notice.
+    """
+    product = checkout.get("product")
+    product_id = product.get("id", "") if isinstance(product, dict) else (product or "")
+    customer = checkout.get("customer")
+    customer_id = customer.get("id", "") if isinstance(customer, dict) else (customer or "")
+    subscription = checkout.get("subscription")
+    subscription_id = (
+        subscription.get("id", "") if isinstance(subscription, dict) else (subscription or "")
+    )
+    mode = "sandbox" if sandbox else "live"
+    subject = f"Creem checkout not applied to an existing account: {email}"
+    body = (
+        "A Creem checkout came in for an email that already has a PayGlue "
+        "account, but it was not started from the dashboard.\n\n"
+        f"Email: {email}\n"
+        f"Billing account: {billing_account.id} (plan {billing_account.plan.key})\n"
+        f"Product: {product_id or '-'}\n"
+        f"Creem customer: {customer_id or '-'} (stored: {billing_account.creem_customer_id or '-'})\n"
+        f"New subscription: {subscription_id or '-'} (stored: {billing_account.creem_subscription_id or '-'})\n"
+        f"Checkout: {checkout.get('id') or '-'}\n"
+        f"Mode: {mode}\n\n"
+        "PayGlue changed nothing: the plan, the stored Creem ids and the running "
+        "subscription are as they were. The buyer's email alone does not show "
+        "that they own this account. If it was the customer, link the new "
+        "subscription by hand and cancel the old one in Creem. If not, refund "
+        "and cancel the new subscription in Creem."
+    )
+    try:
+        _send_branded(subject, body, [settings.INTERNAL_ADMIN_EMAIL])
+    except Exception:
+        logger.exception("Failed to send unlinked-checkout notification for %s", email)
+
+
 def notify_admin_license_redeemed(license_code, email: str) -> None:
     """Tell us when somebody signs up with one of our own PAYGLUE invite codes.
 
