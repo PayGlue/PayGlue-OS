@@ -2,7 +2,7 @@
   <img src=".github/assets/logo.svg" alt="PayGlue" width="120" />
 </p>
 
-<h1 align="center">PayGlue-OS</h1>
+<h1 align="center">PayGlue OS</h1>
 
 <p align="center"><b>Sell Ghost memberships with your payment provider, not just Stripe.</b></p>
 
@@ -19,13 +19,15 @@
 
 ## 📝 The Story
 
-I run a several german Ghost blogs and wanted to accept payments through LemonSqueezy, not Stripe. Ghost said no. So I built PayGlue: a relay that receives signed webhooks from your payment provider and syncs membership state into Ghost via the Admin API. Someone pays, they get access. Someone cancels, access is revoked. No Ghost code changes, no manual syncing, no spreadsheet of shame.
+I run several German Ghost blogs and wanted to accept payments through LemonSqueezy, not Stripe. Ghost said no. So I built PayGlue: a relay that receives signed webhooks from your payment provider and syncs membership state into Ghost via the Admin API. Someone pays, they get access. Someone cancels, access is revoked. No Ghost code changes, no manual syncing, no spreadsheet of shame.
 
 **Nine providers, one relay:** Polar · PayPal · Gumroad · Paddle · Ko-fi · Creem · Patreon · Dodo Payments · Digistore24
 
 Your existing Stripe setup stays untouched. PayGlue runs next to it and only covers what Ghost can't do natively.
 
-> **Status:** Open beta. This is the core of [payglue.io](https://payglue.io): everything between a purchase and a Ghost membership, for running it yourself. The billing, support and account services around the hosted product are not part of it. Rather not run it yourself? The hosted version does that for you. See the [changelog](CHANGELOG.md) for what changed.
+> **PayGlue OS** is the core of [payglue.io](https://payglue.io): everything between a purchase and a Ghost membership, for running it yourself. The billing, support and account services around the hosted product are not part of it. Rather not run it yourself? The hosted version does that for you.
+>
+> **Want the details first?** [payglue.io/os](https://payglue.io/os) explains what you get, the editions, and when your own server makes sense and when it doesn't. The [changelog](CHANGELOG.md) says what changed.
 
 ## 🎬 The whole product in one minute
 
@@ -39,10 +41,9 @@ The best pitch is a working paywall. All of these are live on PayGlue (yes, we e
 
 | Try it | What you'll see |
 | --- | --- |
-| [The paywall on our own blog](https://blog.payglue.io/how-this-blog-runs-with-a-payglue-paywall/) | Content gating on a real Ghost site, no Stripe connected |
-| [A full pricing table inside a Ghost post](https://blog.payglue.io/what-a-full-pricing-table-looks-like-when-it-talks-to-ghost/) | Embedded table with live sandbox checkout |
-| [Embedded payment buttons](https://blog.payglue.io/three-buttons-one-dashboard-how-we-embed-payment-links-in-this-blog/) | Three buttons, one dashboard |
-| [A production German tech blog](https://go.payglue.io/membership) | PayGlue in the wild, real members, real money |
+| [The paywall on our own blog](https://payglue.io/blog/how-this-blog-runs-with-a-payglue-paywall/) | Content gating on a real Ghost site, no Stripe connected |
+| [A full pricing table inside a Ghost post](https://payglue.io/blog/what-a-full-pricing-table-looks-like-when-it-talks-to-ghost/) | Embedded table with live sandbox checkout |
+| [Embedded payment buttons](https://payglue.io/blog/three-buttons-one-dashboard-how-we-embed-payment-links-in-this-blog/) | Three buttons, one dashboard |
 
 ## ⚙️ How it works
 
@@ -57,7 +58,7 @@ Customer pays  →  Provider sends signed webhook  →  PayGlue verifies signatu
 4. Ghost Admin API creates or updates the member automatically
 
 <p align="center">
-  <img width="720" height="426" alt="demo" src="https://github.com/user-attachments/assets/06969d9b-2165-4881-8301-f13a4322d435" alt="PayGlue Dashboard" />
+  <img src=".github/assets/connections.png" alt="The connections page of PayGlue OS with Ghost and nine payment providers" width="720" />
 </p>
 
 <p align="center">
@@ -89,10 +90,12 @@ sh scripts/create-env.sh pay.your-domain.com --https
 
 Leave out `--https` if you have a reverse proxy already and point it at port 5173. [SETUP.md](SETUP.md#on-a-server) has the details, including updates and backups. **Coming from version 1?** Read [Updating from version 1](SETUP.md#updating-from-version-1) first.
 
-<img width="1514" height="1474" alt="selfhost-onboarding" src="https://github.com/user-attachments/assets/ebb59614-9b61-46d7-b77b-8c63767e5fae" />
+<p align="center">
+  <img src=".github/assets/setup-welcome.png" alt="The first page of the setup, with a letter from the founder" width="49%" align="top" />
+  <img src=".github/assets/setup-first-step.png" alt="Step 1 of 5: on this computer or on a server, and the address of the dashboard" width="49%" align="top" />
+</p>
 
-
-That first-run screen appears only while the installation has no account. Once one exists, the address shows the normal sign-in page and there is no way back in except by invitation, which is checked on the server rather than in the browser.
+The setup appears only while the installation has no account. Once one exists, the address shows the normal sign-in page and there is no way back in except by invitation, which is checked on the server rather than in the browser.
 
 The complete walkthrough, including per-provider setup, outgoing mail, and recommended services for Postgres/Redis/deployment, lives in **[SETUP.md](SETUP.md)**. The documentation for your own installation is at **[docs.payglue.io](https://docs.payglue.io/hc/en/collections/14-payglue-os)**, next to the walkthroughs for each payment provider.
 
@@ -128,6 +131,18 @@ The event is stored, and then refused because it is not signed. No member is cre
 
 </details>
 
+## 🧩 Editions
+
+Every edition has every feature. They differ only in how many publications one installation runs.
+
+| Edition | Publications | Price, excl. VAT |
+| --- | --- | --- |
+| Community | 1 | Free |
+| Growth | Up to 5 | €19 per month or €190 per year |
+| Agency | Unlimited | €39 per month or €390 per year |
+
+You buy a licence in the dashboard, under **Editions**. When it ends, everything keeps running, you only cannot add another publication. Why there are editions, and what a licence sends and what not: [payglue.io/os](https://payglue.io/os) and the [documentation](https://docs.payglue.io/hc/payglue-os/editions).
+
 ## 🔌 Provider status
 
 Live: **Polar, PayPal, Gumroad, Paddle, Ko-fi, Creem, Patreon, Dodo Payments, Digistore24.** Each ships with encrypted credential storage, health checks, webhook signature verification, and product autofetch.
@@ -140,7 +155,7 @@ Missing yours? [Open a discussion](https://github.com/PayGlue/PayGlue-OS/discuss
 
 ## 🔐 Security
 
-Two-layer model for inbound webhooks: a URL endpoint token for proxy authentication, plus per-provider cryptographic signature verification (for example HMAC-SHA256 for Polar, RSA-SHA256 for PayPal). Credentials are encrypted at rest (AES-128-CBC with HMAC-SHA256). Boring by design, this thing sits next to your revenue.
+Two-layer model for inbound webhooks: a key of its own for every publication in the webhook address, plus per-provider cryptographic signature verification (for example HMAC-SHA256 for Polar, RSA-SHA256 for PayPal). Credentials are encrypted at rest (AES-128-CBC with HMAC-SHA256). Boring by design, this thing sits next to your revenue.
 
 Full architecture and vulnerability disclosure process: [SECURITY.md](SECURITY.md)
 
@@ -160,4 +175,4 @@ Somewhere in this source code hides a small thank-you for people who actually re
 
 ## 📄 License
 
-Business Source License 1.1, converting to Apache 2.0 four years after each version's release. Self-hosting is free for one publication per installation. Offering PayGlue as a managed service to others requires a commercial license. Details: [LICENSE.md](LICENSE.md)
+Business Source License 1.1, converting to Apache 2.0 four years after each version's release. Self-hosting is free for one publication per installation, more need a [licence](#-editions). Offering PayGlue as a managed service to others requires a commercial license, write to team@payglue.io. Details: [LICENSE.md](LICENSE.md)
