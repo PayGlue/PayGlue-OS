@@ -7,13 +7,16 @@ import { useRoute, useRouter } from 'vue-router'
 import PayGlueLogo from './PayGlueLogo.vue'
 import CommandPalette, { type PaletteItem } from './CommandPalette.vue'
 import ShellExtras from './ShellExtras.vue'
+import ReleaseHistoryDialog from './ReleaseHistoryDialog.vue'
+import UpgradeButton from './UpgradeButton.vue'
 import { useSessionStore } from '../stores/session'
 import { usePageResetStore } from '../stores/pageReset'
-import { checkHeaderScript, getChangelogForBell, getDeliveryHealth, getGhostStripeStatus, getIntegrationConfig } from '../lib/api'
+import { useInstallationStore } from '../stores/installation'
+import { checkHeaderScript, getDeliveryHealth, getGhostStripeStatus, getIntegrationConfig } from '../lib/api'
 import { providerCounts } from '../lib/deliveryHealth'
-import { changelogHref, linkTarget, roadmapHref, statusHref } from '../lib/shellLinks'
+import { statusHref } from '../lib/shellLinks'
 import { accountCardOpener } from '../lib/accountCard'
-import type { ChangelogBellEntry, DeliveryHealthSummary } from '../types/api'
+import type { DeliveryHealthSummary } from '../types/api'
 import { useHeaderScriptStatus } from '../composables/useHeaderScriptStatus'
 import { useTheme } from '../composables/useTheme'
 import { supportEmail } from '../lib/publicUrls'
@@ -27,69 +30,30 @@ const themeLabel = computed(() =>
   themeMode.value === 'light' ? 'Light' : themeMode.value === 'dark' ? 'Dark' : 'System',
 )
 
-// "What's new" in the notifications popup (PG-228).
-//
-// This was a hardcoded array here, written by hand alongside a second copy in
-// the public changelog. The two drifted, the popup grew until somebody
-// remembered to delete the oldest entry, and the unread dot only asked whether
-// that array had anything in it at all, which is on permanently and therefore
-// never meant anything. All three came from the same cause: announcements as
-// code.
-//
-// They are rows now. The backend caps the list, so the popup cannot outgrow its
-// column, and the dot compares against what this browser has already seen.
-//
-// It also stops our announcements travelling into the public mirror. This file
-// is synced to PayGlue-OS, so the old array put "the blog moved to payglue.io"
-// in front of people running their own copy.
-const bellEntries = ref<ChangelogBellEntry[]>([])
-function bellHref(entry: ChangelogBellEntry): string {
-  return entry.url || `/changelog/#${entry.anchor}`
-}
-
-// Per browser, not per account. This is a preference about a dot, not a record
-// about a person, and storing it server-side would mean a new personal data
-// point and an endpoint to write it. The cost of getting it wrong is that a
-// new browser shows the dot once more.
-const SEEN_KEY = 'payglue:changelog-seen'
-const lastSeen = ref<string>(localStorage.getItem(SEEN_KEY) ?? '')
-const hasNews = computed(
-  () => bellEntries.value.some((item) => item.publishedAt > lastSeen.value),
-)
-
-function toggleNotifications(): void {
-  notificationsOpen.value = !notificationsOpen.value
-  // Only on the way open. Closing it again is not reading it.
-  if (notificationsOpen.value) markNewsSeen()
-}
-
-function markNewsSeen(): void {
-  const newest = bellEntries.value[0]?.publishedAt
-  if (!newest || newest <= lastSeen.value) return
-  lastSeen.value = newest
-  try {
-    localStorage.setItem(SEEN_KEY, newest)
-  } catch {
-    // Private browsing and a full quota both land here. The dot staying on is
-    // a worse outcome than a thrown error, but only slightly, and neither is
-    // worth interrupting somebody who came here to do something else.
-  }
-}
-
-onMounted(async () => {
-  try {
-    bellEntries.value = await getChangelogForBell()
-  } catch {
-    // Deliberately silent. An announcement is not something a dashboard should
-    // show an error about: the bell stays empty and says nothing, which is
-    // exactly what it says on a self-hosted installation with no entries.
-  }
-})
-
 const session = useSessionStore()
 const route = useRoute()
 const router = useRouter()
 const pageReset = usePageResetStore()
+
+// The version below the logo, the release history behind it and whether there
+// is room for another publication.
+const installation = useInstallationStore()
+const releasesOpen = ref(false)
+// For whoever can update, on the first page they see. An ordinary update only
+// shows at the logo.
+const securityUpdate = computed(() => {
+  const state = installation.state
+  return state?.can_manage && state.updates.available?.security ? state.updates.available.version : null
+})
+function openReleases() {
+  mobileSidebarOpen.value = false
+  releasesOpen.value = true
+}
+onMounted(async () => {
+  if (!session.idToken) return
+  await installation.load(session.idToken)
+  await installation.checkIfDue(session.idToken)
+})
 
 // A nav item or breadcrumb for the page that is already open: the router
 // would do nothing, so the view is told to return to its start instead.
@@ -123,7 +87,6 @@ function openAccountCard() {
   mobileSidebarOpen.value = false
   opener()
 }
-const notificationsOpen = ref(false)
 // PG: the docs button became a help menu. One icon in a cramped rail cannot
 // carry three destinations, and support was the one people could not find at
 // all -- it lived on a tenant-scoped page nothing linked to from the shell.
@@ -162,6 +125,7 @@ const pageTitles: Record<string, { title: string; description: string }> = {
   team: { title: 'Team', description: 'Who can work on this publication.' },
   organization: { title: 'Publication', description: 'Manage your publication identifier and danger zone.' },
   support: { title: 'Support', description: 'Where to find help.' },
+  plans: { title: 'Plans', description: 'How many publications this installation runs.' },
   preferences: { title: 'Preferences', description: 'Account and workspace preferences.' },
   installation: { title: 'Installation', description: 'Copy embed snippets and validate hosted pricing render.' },
   pricing: { title: 'Pricing Tables', description: 'Build and embed pricing tables for your Ghost site.' },
@@ -173,6 +137,7 @@ const ICONS = {
   dashboard: 'M2.25 12l8.954-8.955a1.126 1.126 0 011.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25',
   connections: 'M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25',
   analytics: 'M3 12h3l3-9 4 18 3-9h5',
+  plans: 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z',
   installation: 'M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5',
   settings: 'M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 010 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 010-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28z',
 }
@@ -289,6 +254,7 @@ const sections = computed(() => {
     { key: 'installation', label: 'Features', icon: ICONS.installation, to: `/t/${slug}/buttons` },
     { key: 'analytics', label: 'Analytics', icon: ICONS.analytics, to: `/t/${slug}/events` },
     { key: 'settings', label: 'Settings', icon: ICONS.settings, to: `/t/${slug}/team` },
+    { key: 'plans', label: 'Plans', icon: ICONS.plans, to: `/t/${slug}/plans` },
   ]
 })
 
@@ -299,6 +265,7 @@ const GROUPS_WITH_SUBNAV = new Set(['connections', 'analytics', 'installation', 
 const activeSectionKey = computed(() => {
   const p = route.path
   if (p === '/tenant/create') return ''
+  if (route.name === 'plans') return 'plans'
   if (p.includes('/connection')) return 'connections'
   if (p.includes('/events') || p.includes('/mappings')) return 'analytics'
   if (p.includes('/installation') || p.includes('/buttons') || p.includes('/paywall') || p.includes('/pricing')) return 'installation'
@@ -490,11 +457,31 @@ watch(
     <div class="flex min-h-screen">
 
       <!-- Desktop rail -->
-      <!-- Sticky with its own height, so navigation, search and the bell stay
+      <!-- Sticky with its own height, so navigation and search stay
            in view on long pages; only the nav inside scrolls (PG-402). -->
       <aside class="hidden w-64 shrink-0 flex-col border-r border-slate-800/60 bg-slate-900 py-5 md:sticky md:top-0 md:flex md:h-screen">
-        <div class="mb-5 px-4" title="PayGlue">
-          <PayGlueLogo size="md" theme="dark" />
+        <div class="mb-5 px-4">
+          <button
+            type="button"
+            class="block rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-400"
+            title="Release history"
+            aria-haspopup="dialog"
+            @click="openReleases"
+          >
+            <PayGlueLogo size="md" theme="dark">
+              <template #suffix><span class="ml-1 font-semibold text-slate-400">OS</span></template>
+              <template #below>
+                <span v-if="installation.state" class="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+                  v{{ installation.state.version }}
+                  <span
+                    v-if="installation.state.updates.available"
+                    class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                    :class="installation.state.updates.available.security ? 'bg-rose-600 text-white' : 'bg-indigo-500/25 text-indigo-200'"
+                  >{{ installation.state.updates.available.security ? 'Security update' : 'Update available' }}</span>
+                </span>
+              </template>
+            </PayGlueLogo>
+          </button>
         </div>
 
         <!-- Workspace switcher -->
@@ -609,7 +596,9 @@ watch(
           </template>
         </nav>
 
-        <!-- Footer: avatar, notifications, docs, search -->
+        <UpgradeButton v-if="activeSectionKey !== 'plans'" class="mx-3 mt-3" />
+
+        <!-- Footer: avatar, search, help, theme -->
         <div class="mt-2 flex items-center gap-1.5 border-t border-slate-800 px-3 pt-3.5">
           <div class="relative">
             <div v-if="accountPopupOpen" class="fixed inset-0 z-10" @click="accountPopupOpen = false" />
@@ -694,7 +683,7 @@ watch(
             </button>
           </div>
 
-          <!-- Search (Lupe) sits before the bell -->
+          <!-- Search -->
           <button
             type="button"
             class="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-700 text-slate-400 transition-colors hover:border-slate-600 hover:text-slate-100"
@@ -705,46 +694,6 @@ watch(
               <circle cx="11" cy="11" r="7" /><path stroke-linecap="round" d="M21 21l-4.3-4.3" />
             </svg>
           </button>
-
-          <div class="relative">
-            <div v-if="notificationsOpen" class="fixed inset-0 z-10" @click="notificationsOpen = false" />
-            <div
-              v-if="notificationsOpen"
-              class="absolute bottom-full left-0 z-20 mb-2 w-64 overflow-hidden rounded-xl border border-slate-700 bg-slate-800 shadow-2xl"
-            >
-              <div class="border-b border-slate-700 px-4 py-2.5">
-                <p class="text-xs font-semibold text-slate-200">What's new</p>
-              </div>
-              <a
-                v-for="(n, i) in bellEntries"
-                :key="i"
-                :href="bellHref(n)"
-                :target="n.url ? '_blank' : undefined"
-                class="block px-4 py-3 transition-colors hover:bg-slate-700/50"
-                @click="notificationsOpen = false"
-              >
-                <p class="text-xs font-semibold text-slate-100">{{ n.title }}</p>
-                <p class="mt-0.5 text-xs leading-relaxed text-slate-400">{{ n.body }}</p>
-                <span class="mt-1 inline-block text-xs font-semibold text-indigo-400">Read the full entry →</span>
-              </a>
-              <p v-if="!bellEntries.length" class="px-4 py-3 text-xs text-slate-500">You're all caught up.</p>
-              <div class="flex items-center gap-4 border-t border-slate-700 px-4 py-2.5">
-                <a :href="changelogHref" :target="linkTarget" class="text-xs font-semibold text-indigo-400 hover:text-indigo-300" @click="notificationsOpen = false">Changelog →</a>
-                <a :href="roadmapHref" :target="linkTarget" class="text-xs font-semibold text-indigo-400 hover:text-indigo-300" @click="notificationsOpen = false">Roadmap →</a>
-              </div>
-            </div>
-            <button
-              type="button"
-              class="relative grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-700 text-slate-400 transition-colors hover:border-slate-600 hover:text-slate-100"
-              title="Notifications"
-              @click="toggleNotifications"
-            >
-              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0" />
-              </svg>
-              <span v-if="hasNews" class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-indigo-400 ring-2 ring-slate-900"></span>
-            </button>
-          </div>
 
           <div class="relative">
             <div v-if="helpOpen" class="fixed inset-0 z-10" @click="helpOpen = false" />
@@ -915,6 +864,13 @@ watch(
               </svg>
             </button>
           </div>
+          <div
+            v-if="securityUpdate && route.name === 'dashboard'"
+            class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
+          >
+            <span><strong class="font-semibold">Security update {{ securityUpdate }} is available.</strong> Please update this installation soon.</span>
+            <button type="button" class="font-semibold underline underline-offset-2" @click="openReleases">See what it fixes</button>
+          </div>
           <slot />
         </main>
       </div>
@@ -924,7 +880,27 @@ watch(
         <div class="absolute inset-0 bg-slate-900/60" @click="mobileSidebarOpen = false" />
         <aside class="absolute left-0 top-0 flex h-full w-72 flex-col bg-slate-900">
           <div class="flex items-center justify-between px-4 py-5">
-            <PayGlueLogo size="md" theme="dark" />
+            <button
+              type="button"
+              class="block rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-400"
+              title="Release history"
+              aria-haspopup="dialog"
+              @click="openReleases"
+            >
+              <PayGlueLogo size="md" theme="dark">
+                <template #suffix><span class="ml-1 font-semibold text-slate-400">OS</span></template>
+                <template #below>
+                  <span v-if="installation.state" class="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+                    v{{ installation.state.version }}
+                    <span
+                    v-if="installation.state.updates.available"
+                    class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                    :class="installation.state.updates.available.security ? 'bg-rose-600 text-white' : 'bg-indigo-500/25 text-indigo-200'"
+                  >{{ installation.state.updates.available.security ? 'Security update' : 'Update available' }}</span>
+                  </span>
+                </template>
+              </PayGlueLogo>
+            </button>
             <button class="rounded-md p-1.5 text-slate-400 hover:text-white" @click="mobileSidebarOpen = false">
               <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -1069,7 +1045,7 @@ watch(
             <button class="mt-2 text-xs text-rose-400 hover:text-rose-300" @click="signOut">Sign out</button>
           </div>
 
-          <!-- What's new opens UPWARD above the footer row -->
+          <!-- Help opens UPWARD above the footer row -->
           <div v-if="helpOpen" class="border-t border-slate-800 px-4 py-2">
             <RouterLink
               v-if="session.activeTenantSlug"
@@ -1108,28 +1084,9 @@ watch(
               Documentation
             </a>
           </div>
-          <div v-if="notificationsOpen" class="border-t border-slate-800 px-4 py-3">
-            <p class="text-xs font-semibold text-slate-200">What's new</p>
-            <a
-              v-for="(n, i) in bellEntries"
-              :key="i"
-              :href="bellHref(n)"
-                :target="n.url ? '_blank' : undefined"
-              class="mt-2 block"
-              @click="notificationsOpen = false; mobileSidebarOpen = false"
-            >
-              <p class="text-xs font-semibold text-slate-100">{{ n.title }}</p>
-              <p class="mt-0.5 text-xs leading-relaxed text-slate-400">{{ n.body }}</p>
-              <span class="mt-1 inline-block text-xs font-semibold text-indigo-400">Read the full entry →</span>
-            </a>
-            <p v-if="!bellEntries.length" class="mt-1 text-xs text-slate-500">You're all caught up.</p>
-            <div class="mt-2.5 flex items-center gap-4">
-              <a :href="changelogHref" :target="linkTarget" class="text-xs font-semibold text-indigo-400" @click="notificationsOpen = false; mobileSidebarOpen = false">Changelog →</a>
-              <a :href="roadmapHref" :target="linkTarget" class="text-xs font-semibold text-indigo-400" @click="notificationsOpen = false; mobileSidebarOpen = false">Roadmap →</a>
-            </div>
-          </div>
+          <UpgradeButton v-if="activeSectionKey !== 'plans'" class="mx-3 mb-3" @click="mobileSidebarOpen = false" />
 
-          <!-- Same footer icon row as desktop (search before the bell) -->
+          <!-- Same footer icon row as desktop -->
           <div class="flex items-center gap-1.5 border-t border-slate-800 px-3 py-3.5">
             <button
               type="button"
@@ -1148,17 +1105,6 @@ watch(
               <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
                 <circle cx="11" cy="11" r="7" /><path stroke-linecap="round" d="M21 21l-4.3-4.3" />
               </svg>
-            </button>
-            <button
-              type="button"
-              class="relative grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-700 text-slate-400"
-              title="Notifications"
-              @click="toggleNotifications"
-            >
-              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0" />
-              </svg>
-              <span v-if="hasNews" class="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-indigo-400 ring-2 ring-slate-900"></span>
             </button>
             <button
               type="button"
@@ -1200,6 +1146,7 @@ watch(
     </div>
 
     <CommandPalette v-model:open="paletteOpen" :items="allNavItems" />
+    <ReleaseHistoryDialog v-model:open="releasesOpen" />
     <ShellExtras />
   </div>
 </template>

@@ -79,6 +79,26 @@ publications, nothing inside them: products, members, team and deliveries are
 not limited. An installation that already has more keeps all of them running, it
 only cannot add another one.
 
+More publications need a licence. **Plans** in the dashboard has the offers, and
+the account that set up the installation can buy one or enter a key there. An
+installation at `localhost` counts as a local one and stays at three. If your
+server is reached under such an address, set `INSTALLATION_MODE=server`.
+
+### What leaves your server
+
+- **Without a licence**, nothing is sent to us.
+- **With a licence**, `license.payglue.io` is asked when the end date is reached
+  and before another publication is added. It gets the key and a random
+  installation id. Buying also sends the plan and the address of your dashboard,
+  so the checkout can bring you back.
+- **The update check** reads the public releases of this repository from GitHub,
+  at most once a day and only when somebody opens the dashboard. It sends nothing
+  about your installation and never installs anything. The switch is in the
+  release history, behind the logo.
+
+When a licence ends, nothing is switched off. Every publication keeps running,
+you only cannot add one beyond the free three until it is renewed.
+
 ---
 
 ## Infrastructure overview

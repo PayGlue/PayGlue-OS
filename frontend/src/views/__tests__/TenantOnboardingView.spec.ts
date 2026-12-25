@@ -13,6 +13,7 @@ vi.mock('../../lib/api', async (original) => ({
   ApiHttpError: (await original<typeof import('../../lib/api')>()).ApiHttpError,
   api: { get: vi.fn() },
   createTenant: vi.fn(),
+  getInstallation: vi.fn().mockRejectedValue(new Error('offline')),
 }))
 
 vi.mock('../../lib/authProvider', () => ({
@@ -27,13 +28,14 @@ vi.mock('../../components/AppShell.vue', () => ({
   default: { template: '<div data-testid="shell"><slot /></div>' },
 }))
 
-import { ApiHttpError, api, createTenant } from '../../lib/api'
+import { ApiHttpError, api, createTenant, getInstallation } from '../../lib/api'
 
 const buildRouter = () =>
   createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/tenant/create', name: 'tenant-onboarding', component: TenantOnboardingView },
+      { path: '/t/:tenantSlug/plans', name: 'plans', component: { template: '<div>Plans</div>' } },
       { path: '/t/:tenantSlug/mappings', name: 'mappings', component: { template: '<div>Mappings</div>' } },
       { path: '/tenant/select', name: 'tenant-select', component: { template: '<div>Select</div>' } },
     ],
@@ -129,7 +131,7 @@ describe('TenantOnboardingView', () => {
     })
   })
 
-  it('shows API errors inline when tenant creation fails', async () => {
+  it('says there is no room to somebody without a publication of their own', async () => {
     vi.mocked(createTenant).mockRejectedValue(
       new ApiHttpError('This installation can run up to 3 publications.', 402, {
         upgrade_required: true,
@@ -155,7 +157,7 @@ describe('TenantOnboardingView', () => {
     await fireEvent.click(screen.getByRole('button', { name: /continue/i }))
 
     await waitFor(() => {
-      expect(screen.getByText(/up to 3 publications/i)).toBeInTheDocument()
+      expect(screen.getByText(/covers no more publications/i)).toBeInTheDocument()
     })
     expect(screen.queryByText(/connect your ghost blog/i)).not.toBeInTheDocument()
   })
@@ -177,5 +179,46 @@ describe('TenantOnboardingView', () => {
     expect(
       screen.getByText(inShell ? 'Add a publication' : 'Create your publication'),
     ).toBeInTheDocument()
+  })
+
+  describe('without room for one more', () => {
+    const full = { publications: { used: 3, limit: 3, free: 3 } } as any
+    const withDashboard = () => {
+      const session = useSessionStore()
+      session.$patch({
+        memberships: [{ tenant_id: '', tenant_slug: 'first', tenant_name: 'first', role: 'owner', status: 'active' }],
+      })
+      session.activeTenantSlug = 'first'
+    }
+    const open = async () => {
+      const router = buildRouter()
+      router.push('/tenant/create')
+      await router.isReady()
+      render(TenantOnboardingView, { global: { plugins: [router] } })
+      return router
+    }
+
+    it('leads to the plans before a name is typed', async () => {
+      withDashboard()
+      vi.mocked(getInstallation).mockResolvedValue(full)
+
+      const router = await open()
+
+      await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/t/first/plans?add=1'))
+      expect(createTenant).not.toHaveBeenCalled()
+    })
+
+    it('leads to the plans when the backend says so only at the end', async () => {
+      withDashboard()
+      vi.mocked(getInstallation).mockRejectedValue(new Error('offline'))
+      vi.mocked(createTenant).mockRejectedValue(new ApiHttpError('full', 402, { upgrade_required: true }))
+
+      const router = await open()
+      await fireEvent.update(screen.getByPlaceholderText('Acme Media'), 'The fourth')
+      await waitFor(() => expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled())
+      await fireEvent.click(screen.getByRole('button', { name: /continue/i }))
+
+      await waitFor(() => expect(router.currentRoute.value.name).toBe('plans'))
+    })
   })
 })

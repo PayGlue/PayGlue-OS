@@ -17,6 +17,7 @@ never contains a credential, only row ids and counts.
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from payglue_backend.installation.models import Installation
 from payglue_backend.tenants.models import NewsletterRouting
 from payglue_backend.webhooks.credentials import FernetCipher
 from payglue_backend.webhooks.models import TenantProviderCredential
@@ -25,6 +26,7 @@ from payglue_backend.webhooks.models import TenantProviderCredential
 ENCRYPTED_FIELDS = [
     (TenantProviderCredential, "credentials_enc"),
     (NewsletterRouting, "ghost_admin_api_key_enc"),
+    (Installation, "licence_key_enc"),
 ]
 
 

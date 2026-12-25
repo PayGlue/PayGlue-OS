@@ -14,10 +14,8 @@ import AppShell from '../AppShell.vue'
 import { useSessionStore } from '../../stores/session'
 
 vi.mock('../../lib/shellLinks', () => ({
-  changelogHref: 'https://hub.example.test/changelog',
-  roadmapHref: 'https://hub.example.test/roadmap',
+  releasesHref: 'https://hub.example.test/releases',
   statusHref: 'https://hub.example.test/status',
-  linkTarget: '_blank',
 }))
 
 const mountShell = async () => {

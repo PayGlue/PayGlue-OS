@@ -2,15 +2,15 @@
 // Licensed under the Business Source License 1.1, see LICENSE.md
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useSessionStore } from '../stores/session'
 import { getSession } from '../lib/authProvider'
 import { api, createTenant, updateIntegrationConfig, setIntegrationCredentials } from '../lib/api'
-import { isPlanLimitError, planKeyFromError } from '../lib/planUpgrade'
+import { isPlanLimitError } from '../lib/planUpgrade'
+import { useInstallationStore } from '../stores/installation'
 import AppShell from '../components/AppShell.vue'
 import PayGlueLogo from '../components/PayGlueLogo.vue'
-import UpgradeBanner from '../components/UpgradeBanner.vue'
 import { appDisplayHost } from '../lib/publicUrls'
 import { PROVIDER_BRAND } from '../lib/providers'
 import { onboardingProviderPath } from '../lib/connectionProviders'
@@ -35,7 +35,24 @@ const slugAvailable = ref<boolean | null>(null)
 const checkingSlug = ref(false)
 const isCreating = ref(false)
 const createError = ref<string | null>(null)
-const createErrorPlan = ref<string | null>(null)
+
+// One publication more than the plan covers leads to the plans, and before a
+// name was typed. Whoever has no publication yet has no dashboard to be sent
+// to, so they are told here.
+const installation = useInstallationStore()
+const limitReached = ref(false)
+const goToPlans = async () => {
+  if (!inDashboard || !session.activeTenantSlug) {
+    limitReached.value = true
+    return
+  }
+  await router.replace(`/t/${session.activeTenantSlug}/plans?add=1`)
+}
+onMounted(async () => {
+  if (step.value !== 1 || !session.idToken) return
+  await installation.load(session.idToken, true)
+  if (installation.isFull && step.value === 1) await goToPlans()
+})
 
 const slug = computed(() =>
   orgName.value
@@ -75,7 +92,6 @@ const createOrg = async () => {
   if (!canProceed.value || isCreating.value) return
   isCreating.value = true
   createError.value = null
-  createErrorPlan.value = null
 
   const authSession = await getSession()
   if (!authSession) {
@@ -90,14 +106,12 @@ const createOrg = async () => {
     const isAlreadyExists =
       err instanceof Error && err.message.toLowerCase().includes('already exists')
     if (!isAlreadyExists) {
+      isCreating.value = false
       if (isPlanLimitError(err)) {
-        createError.value = err.message
-        createErrorPlan.value = planKeyFromError(err)
+        await goToPlans()
       } else {
         createError.value = err instanceof Error ? err.message : 'Could not create the publication.'
-        createErrorPlan.value = null
       }
-      isCreating.value = false
       return
     }
   }
@@ -268,8 +282,15 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
         </div>
       </div>
 
+      <div v-if="limitReached" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 shadow-sm">
+        <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">No room for another publication</h1>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          The plan of this installation covers no more publications. Ask its administrator to upgrade, or to invite you to an existing publication.
+        </p>
+      </div>
+
       <!-- Step 1 -->
-      <div v-if="step === 1" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 shadow-sm">
+      <div v-else-if="step === 1" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 shadow-sm">
         <p class="text-xs font-semibold uppercase tracking-widest text-indigo-500 dark:text-indigo-400">Step 1 of 3</p>
         <h1 class="mt-2 text-xl font-bold text-slate-900 dark:text-slate-100">{{ inDashboard ? 'Add a publication' : 'Create your publication' }}</h1>
         <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -294,8 +315,7 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
           </div>
         </div>
 
-        <UpgradeBanner v-if="createError && createErrorPlan" class="mt-3" :message="createError" :plan-key="createErrorPlan" />
-        <p v-else-if="createError" class="mt-3 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{{ createError }}</p>
+        <p v-if="createError" class="mt-3 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{{ createError }}</p>
 
         <button
           class="mt-6 w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90 disabled:opacity-40"

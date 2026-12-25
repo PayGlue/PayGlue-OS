@@ -10,14 +10,11 @@ Publications that already exist are never touched. The limit is only read when
 one more is created, so an installation that is over it keeps running as it is.
 """
 from payglue_backend.core.errors import PlanLimitExceededError
+from payglue_backend.installation import licence
+from payglue_backend.installation.models import Installation
 from payglue_backend.tenants.models import Tenant
 
-FREE_PUBLICATION_LIMIT = 3
-
-
-def publication_limit() -> int | None:
-    """Publications this installation may have, or None for any number."""
-    return FREE_PUBLICATION_LIMIT
+FREE_PUBLICATION_LIMIT = licence.FREE_PUBLICATION_LIMIT
 
 
 def check_new_tenant_limit() -> None:
@@ -26,8 +23,13 @@ def check_new_tenant_limit() -> None:
     Counted across the installation, not per person: the licence belongs to
     the installation.
     """
-    limit = publication_limit()
-    if limit is not None and Tenant.objects.count() >= limit:
+    count = Tenant.objects.count()
+    if count < FREE_PUBLICATION_LIMIT:
+        return
+    installation = Installation.load()
+    licence.refresh(installation, beyond_free=True)
+    limit = licence.publication_limit(installation)
+    if limit is not None and count >= limit:
         raise PlanLimitExceededError("publications", limit)
 
 

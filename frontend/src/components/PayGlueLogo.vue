@@ -61,8 +61,11 @@ const uid = useId()
           <circle cx="256" cy="256" r="30" :fill="`url(#${uid}-mark)`"/>
       </svg>
     </span>
-    <span class="font-extrabold tracking-tight" :class="size === 'sm' ? 'text-sm' : size === 'lg' ? 'text-2xl' : 'text-base'">
-      <span :class="PAY_CLASS[theme]">Pay</span><span :class="GLUE_CLASS[theme]">Glue</span>
+    <span class="flex flex-col">
+      <span class="font-extrabold tracking-tight" :class="size === 'sm' ? 'text-sm' : size === 'lg' ? 'text-2xl' : 'text-base'">
+        <span :class="PAY_CLASS[theme]">Pay</span><span :class="GLUE_CLASS[theme]">Glue</span><slot name="suffix" />
+      </span>
+      <slot name="below" />
     </span>
   </span>
 </template>

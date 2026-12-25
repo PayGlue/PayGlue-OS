@@ -5,14 +5,16 @@ import axios, { AxiosError } from 'axios'
 import type {
   AuditEvent,
   AuthSessionResponse,
-  ChangelogBellEntry,
+  InstallationState,
   IntegrationConfig,
   IntegrationCredentialWriteResult,
   IntegrationHealthStatus,
+  PlanKey,
   PricingTableData,
   PricingTierData,
   ProductMapping,
   DeliveryHealthSummary,
+  ReleasesResponse,
   ReplayWebhookEventResult,
   TeamMember,
   TenantCreateResponse,
@@ -967,17 +969,54 @@ export const checkHeaderScript = async (
   return data
 }
 
-/**
- * The entries behind the notification bell (PG-228).
- *
- * Unauthenticated on purpose: these are published announcements that also
- * appear on the public changelog page, so there is nothing here a signed-in
- * session would unlock. The backend caps the list, rather than the caller
- * trimming it, so the popup cannot grow past what fits its column.
- */
-export const getChangelogForBell = async (): Promise<ChangelogBellEntry[]> => {
-  const { data } = await api.get<{ entries: ChangelogBellEntry[] }>(
-    '/api/v1/changelog?bell=1',
-  )
-  return data.entries
+const installationCall = async <T>(
+  idToken: string,
+  method: 'get' | 'post' | 'patch' | 'delete',
+  path = '',
+  data?: Record<string, unknown>,
+): Promise<T> => {
+  try {
+    const response = await api.request<T>({
+      method,
+      url: `/api/v1/installation${path}`,
+      data,
+      headers: { Authorization: `Bearer ${idToken}` },
+      // Some of these wait for a server outside this installation.
+      timeout: 40000,
+    })
+    return response.data
+  } catch (error) {
+    throw extractApiError(error)
+  }
 }
+
+/** `adding` when somebody wants one more publication: a licence that has ended is asked again then. */
+export const getInstallation = (idToken: string, adding = false) =>
+  installationCall<InstallationState>(idToken, 'get', adding ? '?adding=1' : '')
+
+export const setUpdateCheck = (idToken: string, enabled: boolean) =>
+  installationCall<InstallationState>(idToken, 'patch', '', { update_check: enabled })
+
+/** The known releases. Reads them again when the daily check is due. */
+export const getReleases = (idToken: string) =>
+  installationCall<ReleasesResponse>(idToken, 'get', '/releases')
+
+export const checkForUpdates = (idToken: string) =>
+  installationCall<ReleasesResponse>(idToken, 'post', '/releases')
+
+export const enterLicenceKey = (idToken: string, key: string, move = false) =>
+  installationCall<InstallationState>(idToken, 'post', '/licence', { key, move })
+
+export const removeLicence = (idToken: string) =>
+  installationCall<InstallationState>(idToken, 'delete', '/licence')
+
+export const startLicenceCheckout = (idToken: string, plan: PlanKey, billing: 'monthly' | 'yearly') =>
+  installationCall<{ url: string }>(idToken, 'post', '/licence/checkout', { plan, billing })
+
+export const claimLicence = (idToken: string, checkoutId: string) =>
+  installationCall<InstallationState | { pending: true }>(idToken, 'post', '/licence/claim', {
+    checkout_id: checkoutId,
+  })
+
+export const openBillingPortal = (idToken: string) =>
+  installationCall<{ url: string }>(idToken, 'post', '/licence/portal')

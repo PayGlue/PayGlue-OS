@@ -86,6 +86,7 @@ INSTALLED_APPS = [
     "payglue_backend.tenants",
     "rest_framework",
     "payglue_backend.webhooks",
+    "payglue_backend.installation",
 ]
 
 MIDDLEWARE = [
@@ -280,6 +281,14 @@ PAYLOAD_RAW_RETENTION_DAYS = int(os.environ.get("PAYLOAD_RAW_RETENTION_DAYS", "7
 PUBLIC_API_BASE_URL = os.environ.get("PUBLIC_API_BASE_URL", "").strip().rstrip("/")
 PUBLIC_APP_BASE_URL = os.environ.get("PUBLIC_APP_BASE_URL", "").strip().rstrip("/")
 
+# "local" for trying things out on your own computer, "server" for everything
+# else. Empty means PUBLIC_APP_BASE_URL decides: localhost is local.
+INSTALLATION_MODE = os.environ.get("INSTALLATION_MODE", "").strip().lower()
+# Both empty in normal use. For development, or a mirror inside a closed
+# network. The defaults are in installation/licence.py and updates.py.
+LICENCE_SERVICE_URL = os.environ.get("LICENCE_SERVICE_URL", "").strip().rstrip("/")
+UPDATE_FEED_URL = os.environ.get("UPDATE_FEED_URL", "").strip()
+
 def _parse_provider_credentials() -> dict[str, dict[str, dict[str, str]]]:
     raw = os.environ.get("PROVIDER_CREDENTIALS", "")
     if not raw:
@@ -393,6 +402,9 @@ REST_FRAMEWORK = {
         "auth_local_bootstrap": os.environ.get(
             "DRF_THROTTLE_AUTH_LOCAL_BOOTSTRAP", "10/minute"
         ),
+        # Both ask a server outside this installation.
+        "licence": os.environ.get("DRF_THROTTLE_LICENCE", "60/minute"),
+        "update_check": os.environ.get("DRF_THROTTLE_UPDATE_CHECK", "20/minute"),
     },
 }
 

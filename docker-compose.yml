@@ -46,6 +46,7 @@ services:
       # Links in mails point to the dashboard, webhook addresses to the API.
       PUBLIC_APP_BASE_URL: ${PUBLIC_APP_BASE_URL:-http://localhost:5173}
       PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
+      INSTALLATION_MODE: ${INSTALLATION_MODE:-}
       # Outgoing mail: invitations, password links, confirmation codes, alerts.
       EMAIL_BACKEND: ${EMAIL_BACKEND:-payglue_backend.core.email_backend.ResendAPIEmailBackend}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
@@ -98,6 +99,7 @@ services:
       # Links in mails point to the dashboard, webhook addresses to the API.
       PUBLIC_APP_BASE_URL: ${PUBLIC_APP_BASE_URL:-http://localhost:5173}
       PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
+      INSTALLATION_MODE: ${INSTALLATION_MODE:-}
       # Outgoing mail: invitations, password links, confirmation codes, alerts.
       EMAIL_BACKEND: ${EMAIL_BACKEND:-payglue_backend.core.email_backend.ResendAPIEmailBackend}
       RESEND_API_KEY: ${RESEND_API_KEY:-}

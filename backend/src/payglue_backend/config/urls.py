@@ -68,6 +68,15 @@ from payglue_backend.webhooks.views import (
     WebhookIngestView,
 )
 
+from payglue_backend.installation.views import (
+    InstallationView,
+    LicenceCheckoutView,
+    LicenceClaimView,
+    LicencePortalView,
+    LicenceView,
+    ReleasesView,
+)
+
 
 urlpatterns = [
     path("health", OverallHealthView.as_view(), name="health-overall"),
@@ -91,6 +100,24 @@ urlpatterns = [
         "api/v1/auth/local/password/reset/confirm",
         LocalPasswordResetConfirmView.as_view(),
         name="auth-local-password-reset-confirm",
+    ),
+    path("api/v1/installation", InstallationView.as_view(), name="installation"),
+    path("api/v1/installation/releases", ReleasesView.as_view(), name="installation-releases"),
+    path("api/v1/installation/licence", LicenceView.as_view(), name="installation-licence"),
+    path(
+        "api/v1/installation/licence/checkout",
+        LicenceCheckoutView.as_view(),
+        name="installation-licence-checkout",
+    ),
+    path(
+        "api/v1/installation/licence/claim",
+        LicenceClaimView.as_view(),
+        name="installation-licence-claim",
+    ),
+    path(
+        "api/v1/installation/licence/portal",
+        LicencePortalView.as_view(),
+        name="installation-licence-portal",
     ),
     path("api/v1/tenants", TenantCollectionView.as_view(), name="tenant-collection"),
     path("api/v1/tenants/slug-check", TenantSlugCheckView.as_view(), name="tenant-slug-check"),

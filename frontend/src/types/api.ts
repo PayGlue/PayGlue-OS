@@ -206,19 +206,57 @@ export interface AuditEvent {
   created_at: string
 }
 
-/**
- * One announcement in the dashboard's notification bell (PG-228).
- *
- * `publishedAt` is what the unread dot compares against. It used to be a
- * length check on a hardcoded array, which meant "the list is not empty" and
- * was therefore on permanently.
- */
-export interface ChangelogBellEntry {
-  /** Where this entry sits on the public changelog page, without the hash. */
-  anchor: string
+/** What this installation is, may run and knows about newer versions. */
+export interface InstallationState {
+  version: string
+  /** Running on somebody's own computer. No plans are offered there. */
+  local: boolean
+  /** Whether the signed-in person may change the licence and the update check. */
+  can_manage: boolean
+  publications: {
+    used: number
+    /** null for any number. */
+    limit: number | null
+    free: number
+  }
+  licence: InstallationLicence | null
+  updates: {
+    enabled: boolean
+    /** The automatic check has not run for a day. */
+    due: boolean
+    checked_at: string | null
+    /** The newest version, and whether anything up to it fixes a security problem. */
+    available: { version: string; security: boolean } | null
+  }
+}
+
+export interface InstallationLicence {
+  active: boolean
+  /** Why it is not active any more. */
+  reason: 'expired' | 'disabled' | 'released' | null
+  plan: PlanKey
+  billing: 'monthly' | 'yearly'
+  expires_at: string | null
+  /** The last characters of the key. The key itself never comes back. */
+  key_end: string
+}
+
+export type PlanKey = 'growth' | 'agency'
+
+export interface Release {
+  version: string
   title: string
-  body: string
-  publishedAt: string
-  /** The full entry, when the changelog lives on another site. */
-  url?: string
+  /** Markdown, as written on the release page. */
+  notes: string
+  url: string
+  published_at: string | null
+  major: boolean
+  security: boolean
+}
+
+export interface ReleasesResponse {
+  releases: Release[]
+  /** Whether a check asked for just now went through, null if none was made. */
+  worked: boolean | null
+  installation: InstallationState
 }
