@@ -82,7 +82,7 @@ class GhostAddressNotAllowedError(MissingCredentialsError):
     def __init__(self, host: str) -> None:
         super().__init__(tenant_slug="", provider_key="ghost", missing_fields=("api_base_url",))
         self.args = (
-            f"{host} is a local or private address. PayGlue does not connect to those."
+            f"{host} points to a local or private address. PayGlue does not connect to those."
             if host
             else "This is not a web address. It has to start with http:// or https://.",
         )

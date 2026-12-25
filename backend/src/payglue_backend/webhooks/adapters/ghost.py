@@ -3,7 +3,6 @@
 import base64
 import hashlib
 import hmac
-import ipaddress
 import json
 import logging
 import re
@@ -18,6 +17,7 @@ from payglue_backend.core.errors import (
     GhostAddressNotAllowedError,
     MissingCredentialsError,
 )
+from payglue_backend.core.ghost_http import check_ghost_host, ghost_opener
 from payglue_backend.core.interfaces import CredentialProvider
 from payglue_backend.core.models import CanonicalCustomer, EntitlementInstruction, TenantContext
 
@@ -54,7 +54,7 @@ class UrllibHttpApiClient:
         body = json.dumps(json_body).encode("utf-8")
         req = request.Request(url=url, data=body, headers=headers, method="POST")
         try:
-            with request.urlopen(req, timeout=5) as response:
+            with ghost_opener().open(req, timeout=5) as response:
                 payload = response.read().decode("utf-8")
                 return HttpResponse(status_code=response.status, text=payload)
         except error.HTTPError as exc:
@@ -67,7 +67,7 @@ class UrllibHttpApiClient:
         body = json.dumps(json_body).encode("utf-8")
         req = request.Request(url=url, data=body, headers=headers, method="PUT")
         try:
-            with request.urlopen(req, timeout=5) as response:
+            with ghost_opener().open(req, timeout=5) as response:
                 payload = response.read().decode("utf-8")
                 return HttpResponse(status_code=response.status, text=payload)
         except error.HTTPError as exc:
@@ -77,7 +77,7 @@ class UrllibHttpApiClient:
     def get(self, url: str, headers: dict[str, str]) -> HttpResponse:
         req = request.Request(url=url, headers=headers, method="GET")
         try:
-            with request.urlopen(req, timeout=5) as response:
+            with ghost_opener().open(req, timeout=5) as response:
                 payload = response.read().decode("utf-8")
                 return HttpResponse(status_code=response.status, text=payload)
         except error.HTTPError as exc:
@@ -87,7 +87,7 @@ class UrllibHttpApiClient:
     def delete(self, url: str, headers: dict[str, str]) -> HttpResponse:
         req = request.Request(url=url, headers=headers, method="DELETE")
         try:
-            with request.urlopen(req, timeout=5) as response:
+            with ghost_opener().open(req, timeout=5) as response:
                 payload = response.read().decode("utf-8")
                 return HttpResponse(status_code=response.status, text=payload)
         except error.HTTPError as exc:
@@ -167,17 +167,7 @@ class GhostCmsAdapter:
     @staticmethod
     def _validate_base_url(url: str) -> None:
         parsed = urlparse(url)
-        hostname = parsed.hostname or ""
-        if parsed.scheme not in ("http", "https"):
-            raise GhostAddressNotAllowedError("")
-        try:
-            addr = ipaddress.ip_address(hostname)
-            if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved:
-                raise GhostAddressNotAllowedError(hostname)
-        except ValueError:
-            lower = hostname.lower()
-            if lower in ("localhost", "localhost.localdomain") or lower.endswith(".internal") or lower.endswith(".local"):
-                raise GhostAddressNotAllowedError(hostname)
+        check_ghost_host(parsed.hostname if parsed.scheme in ("http", "https") else None)
 
     def apply_entitlement(
         self,
@@ -690,6 +680,8 @@ class GhostCmsAdapter:
 
         try:
             response = self._http_client.get(url=url, headers=headers)
+        except GhostAddressNotAllowedError:
+            raise
         except Exception:
             return {
                 "ok": False,

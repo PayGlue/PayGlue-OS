@@ -52,6 +52,8 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue <noreply@localhost>}
       INTERNAL_ADMIN_EMAIL: ${INTERNAL_ADMIN_EMAIL:-}
+      # The Ghost from this file. Every other private address is refused.
+      GHOST_PRIVATE_HOSTS: ${GHOST_PRIVATE_HOSTS:-ghost}
       CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-bWFzdGVya2V5Zm9ybG9jYWxkZXZlbG9wbWVudG9ubHk=}
       HOME: /tmp
     volumes:
@@ -107,6 +109,8 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue <noreply@localhost>}
       INTERNAL_ADMIN_EMAIL: ${INTERNAL_ADMIN_EMAIL:-}
+      # The Ghost from this file. Every other private address is refused.
+      GHOST_PRIVATE_HOSTS: ${GHOST_PRIVATE_HOSTS:-ghost}
       CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-bWFzdGVya2V5Zm9ybG9jYWxkZXZlbG9wbWVudG9ubHk=}
       HOME: /tmp
     depends_on:
