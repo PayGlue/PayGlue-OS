@@ -49,7 +49,10 @@ from payglue_backend.authn.verifier import (
     InvalidAuthTokenError,
     get_auth_token_verifier,
 )
-from payglue_backend.authn.lifecycle_emails import send_lifecycle_email
+from payglue_backend.authn.lifecycle_emails import (
+    notify_admin_unlinked_checkout,
+    send_lifecycle_email,
+)
 from payglue_backend.http.throttling import DynamicScopedRateThrottle
 from payglue_backend.authn.newsletter import route_checkout as route_newsletter_checkout
 try:
@@ -342,18 +345,31 @@ class CreemCheckoutWebhookView(APIView):
                 id=metadata["billing_account_id"]
             ).first()
 
-        # PG-184: found live -- a checkout NOT started from our own Plans
-        # page (a direct/external Creem checkout link, e.g. a marketing
-        # email or a sandbox test link) skipped this branch entirely even
-        # for an email that already has an account, since only the
-        # dashboard flow tags itself. That created a second, parallel
-        # subscription nothing ever linked to the existing BillingAccount
-        # or cancelled. Treat any checkout for an already-known email the
-        # same way as a dashboard-initiated upgrade/downgrade.
+        # A checkout that our own Plans page did not start carries nothing but
+        # the email the buyer typed into Creem's form. That email proves
+        # nothing about who owns the PayGlue account behind it: anyone can buy
+        # the cheapest plan with a customer's address. Acting on it would let
+        # a stranger change that customer's plan, replace their Creem ids with
+        # their own and cancel the subscription the customer pays for. So an
+        # untagged checkout for a known email changes nothing on the account;
+        # we are told, and a real customer who bought through an outside link
+        # is linked by hand.
         if billing_account is None:
             existing_profile = UserProfile.objects.filter(email=email).first()
-            if existing_profile is not None:
-                billing_account = getattr(existing_profile, "billing_account", None)
+            existing_account = (
+                getattr(existing_profile, "billing_account", None) if existing_profile else None
+            )
+            if existing_account is not None:
+                logger.warning(
+                    "checkout.completed without dashboard tag for existing account %s, "
+                    "not applied (checkout %s)",
+                    existing_account.id,
+                    checkout.get("id") or "-",
+                )
+                notify_admin_unlinked_checkout(
+                    checkout, existing_account, email, sandbox=use_sandbox
+                )
+                return Response(status=status.HTTP_200_OK)
 
         if billing_account is not None:
             product = checkout.get("product")
@@ -365,9 +381,7 @@ class CreemCheckoutWebhookView(APIView):
             customer_id = customer.get("id") if isinstance(customer, dict) else customer
 
             # Capture the previously-stored subscription before overwriting
-            # it below -- for the untagged (PG-184) path this is the only
-            # signal of "what to cancel", since there's no explicit
-            # previous_subscription_id metadata to fall back on.
+            # it below, in case the checkout's metadata does not name it.
             previous_subscription_id = (
                 metadata.get("previous_subscription_id") or billing_account.creem_subscription_id or None
             )

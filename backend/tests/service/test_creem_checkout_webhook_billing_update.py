@@ -232,73 +232,67 @@ def test_new_signup_checkout_activates_the_license_at_creem(
     assert grant.creem_license_instance_id == "inst_web"
 
 
-def test_untagged_checkout_for_existing_customer_updates_billing_account_and_cancels_old_subscription(
+def test_untagged_checkout_for_existing_customer_changes_nothing_and_tells_us(
     monkeypatch: pytest.MonkeyPatch, settings
 ) -> None:
-    """PG-184, found live: a checkout NOT started from our own Plans page
-    (a direct/external Creem checkout link -- marketing email, sandbox test
-    link, anything not tagged metadata.source=dashboard_upgrade) for an
-    email that already has an account skipped the whole
-    upgrade/downgrade-detection branch entirely and fell straight into the
-    InvitationGrant flow meant for brand-new signups. That created a
-    second, parallel subscription nothing ever linked to the existing
-    BillingAccount or cancelled -- reproduced live with two simultaneously
-    active sandbox subscriptions on the same test account."""
+    """A checkout not started from the Plans page carries only the email the
+    buyer typed in. Anyone can type a customer's email, so it must not change
+    that customer's plan, replace their Creem ids or cancel the subscription
+    they pay for. We get a mail instead and link a genuine purchase by hand."""
     settings.CREEM_WEBHOOK_SECRET = "whsec_test"
     settings.CREEM_SANDBOX_WEBHOOK_SECRET = ""
     settings.CREEM_API_KEY = "sk_live"
 
     billing_account = _billing_account("existing-customer@example.com")
-    billing_account.creem_subscription_id = "sub_old_untracked"
-    billing_account.creem_customer_id = "cust_old"
+    billing_account.plan = Plan.objects.get(key="agency")
+    billing_account.creem_subscription_id = "sub_victim_paid"
+    billing_account.creem_customer_id = "cust_victim"
     billing_account.save()
-    studio = Plan.objects.get(key="studio")
+    solo = Plan.objects.get(key="solo")
 
-    # No metadata at all -- exactly what a direct/external checkout link
-    # produces, unlike the dashboard_upgrade-tagged flow.
     body = {
         "eventType": "checkout.completed",
         "object": {
-            "customer": {"id": "cust_new", "email": "existing-customer@example.com"},
-            "product": {"id": studio.creem_product_id},
-            "subscription": {"id": "sub_new_direct"},
+            "id": "ch_untagged",
+            "customer": {"id": "cust_other", "email": "existing-customer@example.com"},
+            "product": {"id": solo.creem_product_id},
+            "subscription": {"id": "sub_other"},
         },
     }
 
-    cancel_calls: list = []
-
-    def _fake_post(url: str, api_key: str, cancel_body: dict) -> dict:
-        cancel_calls.append((url, cancel_body))
-        return {"id": "sub_old_untracked", "status": "canceled"}
-
-    monkeypatch.setattr("payglue_backend.authn.creem_access._post", _fake_post)
+    post_calls: list = []
+    monkeypatch.setattr(
+        "payglue_backend.authn.creem_access._post",
+        lambda url, api_key, body: post_calls.append((url, body)) or {},
+    )
+    notices: list = []
+    monkeypatch.setattr(
+        "payglue_backend.authn.views.notify_admin_unlinked_checkout",
+        lambda checkout, account, email, sandbox=False: notices.append((account.id, email)),
+    )
 
     resp = _signed_post(Client(), "whsec_test", body)
 
     assert resp.status_code == 200
     billing_account.refresh_from_db()
-    assert billing_account.plan.key == "studio"
-    assert billing_account.creem_customer_id == "cust_new"
-    assert billing_account.creem_subscription_id == "sub_new_direct"
-    # No InvitationGrant -- this is an existing customer, not a new signup.
+    assert billing_account.plan.key == "agency"
+    assert billing_account.creem_customer_id == "cust_victim"
+    assert billing_account.creem_subscription_id == "sub_victim_paid"
+    assert post_calls == []
     assert not InvitationGrant.objects.filter(email="existing-customer@example.com").exists()
-    assert len(cancel_calls) == 1
-    url, cancel_body = cancel_calls[0]
-    assert url.endswith("/v1/subscriptions/sub_old_untracked/cancel")
-    assert cancel_body == {"mode": "immediate"}
+    assert notices == [(billing_account.id, "existing-customer@example.com")]
 
 
-def test_untagged_checkout_for_existing_customer_with_no_prior_subscription_does_not_cancel(
+def test_untagged_checkout_for_existing_account_without_subscription_changes_nothing(
     monkeypatch: pytest.MonkeyPatch, settings
 ) -> None:
-    """An existing account with no previously-tracked Creem subscription
-    (e.g. invited but never purchased before) has nothing to cancel --
-    must not call the cancel endpoint at all."""
+    """Same for an account that has no Creem subscription yet: attaching a
+    stranger's subscription would let them end it and lapse the account."""
     settings.CREEM_WEBHOOK_SECRET = "whsec_test"
     settings.CREEM_SANDBOX_WEBHOOK_SECRET = ""
     settings.CREEM_API_KEY = "sk_live"
 
-    _billing_account("never-purchased@example.com")
+    billing_account = _billing_account("never-purchased@example.com")
     studio = Plan.objects.get(key="studio")
 
     body = {
@@ -315,8 +309,15 @@ def test_untagged_checkout_for_existing_customer_with_no_prior_subscription_does
         "payglue_backend.authn.creem_access._post",
         lambda url, api_key, body: post_calls.append((url, body)) or {},
     )
+    monkeypatch.setattr(
+        "payglue_backend.authn.views.notify_admin_unlinked_checkout",
+        lambda *args, **kwargs: None,
+    )
 
     resp = _signed_post(Client(), "whsec_test", body)
 
     assert resp.status_code == 200
+    billing_account.refresh_from_db()
+    assert billing_account.plan.key == "solo"
+    assert billing_account.creem_subscription_id in ("", None)
     assert post_calls == []
