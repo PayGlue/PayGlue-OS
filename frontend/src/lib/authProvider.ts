@@ -6,6 +6,7 @@
 // touches the stored session itself.
 
 import { api, toActionableApiError } from './api'
+import type { PlacePayload } from '../types/api'
 
 export interface AuthSession {
   accessToken: string
@@ -16,19 +17,29 @@ export interface AuthSession {
 const STORAGE_KEY = 'payglue.local.session'
 
 let needsSetup = false
+let setupFinished = true
 
 /** True while this installation has no account, which is when the setup runs. */
 export const installationNeedsSetup = (): boolean => needsSetup
 
+/** True from the first account until the last step of the setup. */
+export const installationSetupIsOpen = (): boolean => !needsSetup && !setupFinished
+
+export const markSetupFinished = (): void => {
+  setupFinished = true
+}
+
 /** Asks the backend whether there is an account yet. Called once at startup. */
 export const loadInstallationStatus = async (): Promise<void> => {
   try {
-    const { data } = await api.get<{ needs_setup: boolean }>('/api/v1/auth/local/status')
+    const { data } = await api.get<{ needs_setup: boolean; setup_finished: boolean }>('/api/v1/auth/local/status')
     needsSetup = Boolean(data?.needs_setup)
+    setupFinished = data?.setup_finished !== false
   } catch {
     // Without an answer the sign-in page is the safe choice. It says itself
     // that the backend cannot be reached as soon as somebody tries to sign in.
     needsSetup = false
+    setupFinished = true
   }
 }
 
@@ -117,9 +128,11 @@ export const signInWithPassword = async (email: string, password: string): Promi
 export const bootstrapFirstAccount = async (
   email: string,
   password: string,
+  place?: PlacePayload,
 ): Promise<AuthSession> => {
-  const data = await post<TokenResponse>('bootstrap', { email, password })
+  const data = await post<TokenResponse>('bootstrap', { email, password, place })
   needsSetup = false
+  setupFinished = false
   return storeToken(data)
 }
 

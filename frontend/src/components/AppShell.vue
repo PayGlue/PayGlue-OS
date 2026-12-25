@@ -124,7 +124,9 @@ const pageTitles: Record<string, { title: string; description: string }> = {
   mappings: { title: 'Product Mapping', description: 'Overview of all configured product-to-Ghost action mappings.' },
   team: { title: 'Team', description: 'Who can work on this publication.' },
   organization: { title: 'Publication', description: 'Manage your publication identifier and danger zone.' },
-  support: { title: 'Support', description: 'Get help, report an issue or contribute.' },
+  system: { title: 'System', description: 'Address, email and notices of this installation.' },
+  support: { title: 'Support', description: 'Get help or report an issue.' },
+  contribute: { title: 'Contribute', description: 'Help to build and shape PayGlue OS.' },
   editions: { title: 'Editions', description: 'How many publications this installation runs.' },
   preferences: { title: 'Preferences', description: 'Account and workspace preferences.' },
   installation: { title: 'Installation', description: 'Copy embed snippets and validate hosted pricing render.' },
@@ -138,6 +140,7 @@ const ICONS = {
   connections: 'M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25',
   analytics: 'M3 12h3l3-9 4 18 3-9h5',
   editions: 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z',
+  contribute: 'M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z',
   support: 'M20.25 8.511c.884.284 1.5 1.128 1.5 2.097v4.286c0 1.136-.847 2.1-1.98 2.193-.34.027-.68.052-1.02.072v3.091l-3-3c-1.354 0-2.694-.055-4.02-.163a2.115 2.115 0 01-.825-.242m9.345-8.334a2.126 2.126 0 00-.476-.095 48.64 48.64 0 00-8.048 0c-1.131.094-1.976 1.057-1.976 2.192v4.286c0 .837.46 1.58 1.155 1.951m9.345-8.334V6.637c0-1.621-1.152-3.026-2.76-3.235A48.455 48.455 0 0011.25 3c-2.115 0-4.198.137-6.24.402-1.608.209-2.76 1.614-2.76 3.235v6.226c0 1.621 1.152 3.026 2.76 3.235.577.075 1.157.14 1.74.194V21l4.155-4.155',
   installation: 'M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5',
   settings: 'M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 010 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 010-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28z',
@@ -257,6 +260,7 @@ const sections = computed(() => {
     { key: 'settings', label: 'Settings', icon: ICONS.settings, to: `/t/${slug}/team` },
     { key: 'editions', label: 'Editions', icon: ICONS.editions, to: `/t/${slug}/editions` },
     { key: 'support', label: 'Support', icon: ICONS.support, to: `/t/${slug}/support` },
+    { key: 'contribute', label: 'Contribute', icon: ICONS.contribute, to: `/t/${slug}/contribute` },
   ]
 })
 
@@ -269,10 +273,11 @@ const activeSectionKey = computed(() => {
   if (p === '/tenant/create') return ''
   if (route.name === 'editions') return 'editions'
   if (p.endsWith('/support')) return 'support'
+  if (route.name === 'contribute') return 'contribute'
   if (p.includes('/connection')) return 'connections'
   if (p.includes('/events') || p.includes('/mappings')) return 'analytics'
   if (p.includes('/installation') || p.includes('/buttons') || p.includes('/paywall') || p.includes('/pricing')) return 'installation'
-  if (p.includes('/team') || p.includes('/preferences') || p.includes('/organization')) return 'settings'
+  if (p.includes('/team') || p.includes('/preferences') || p.includes('/organization') || route.name === 'system') return 'settings'
   return 'dashboard'
 })
 
@@ -338,6 +343,8 @@ const settingsTabs = computed<TabItem[]>(() => {
     { label: 'Team', to: `/t/${slug}/team` },
     { label: 'Preferences', to: `/t/${slug}/preferences` },
     { label: 'Publication', to: `/t/${slug}/organization` },
+    // Belongs to the installation, so only its administrator has it.
+    ...(installation.state?.can_manage ? [{ label: 'System', to: `/t/${slug}/system` }] : []),
   ]
 })
 
@@ -473,11 +480,11 @@ watch(
             <PayGlueLogo size="md" theme="dark">
               <template #suffix><span class="ml-1 font-semibold text-slate-400">OS</span></template>
               <template #below>
-                <span v-if="installation.state" class="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+                <span v-if="installation.state" class="flex items-center gap-1.5 text-[11px] font-medium leading-4 text-slate-400">
                   v{{ installation.state.version }}
                   <span
                     v-if="installation.state.updates.available"
-                    class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                    class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
                     :class="installation.state.updates.available.security ? 'bg-rose-600 text-white' : 'bg-indigo-500/25 text-indigo-200'"
                   >{{ installation.state.updates.available.security ? 'Security update' : 'Update available' }}</span>
                 </span>
@@ -892,11 +899,11 @@ watch(
               <PayGlueLogo size="md" theme="dark">
                 <template #suffix><span class="ml-1 font-semibold text-slate-400">OS</span></template>
                 <template #below>
-                  <span v-if="installation.state" class="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+                  <span v-if="installation.state" class="flex items-center gap-1.5 text-[11px] font-medium leading-4 text-slate-400">
                     v{{ installation.state.version }}
                     <span
                     v-if="installation.state.updates.available"
-                    class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                    class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none"
                     :class="installation.state.updates.available.security ? 'bg-rose-600 text-white' : 'bg-indigo-500/25 text-indigo-200'"
                   >{{ installation.state.updates.available.security ? 'Security update' : 'Update available' }}</span>
                   </span>

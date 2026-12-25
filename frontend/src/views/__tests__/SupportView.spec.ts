@@ -24,16 +24,22 @@ describe('SupportView', () => {
     expect([...bug.searchParams.keys()]).toEqual(['template', 'environment'])
     expect(bug.searchParams.get('template')).toBe('bug_report.yml')
     expect(bug.searchParams.get('environment')).toBe('PayGlue-OS: v2.0.0\nGhost: \nDeployment: ')
-    expect(href('Request a provider').searchParams.get('template')).toBe('provider_request.yml')
+  })
+
+  it('sends questions and ideas to the hub, not into the issues', () => {
+    render(SupportView)
+    expect(href('Ask for help').href).toBe('https://hub.payglue.io/support')
+    expect(href('Open the ideas board').href).toBe('https://hub.payglue.io/?board=ideas')
   })
 
   it('works before the version is known', () => {
     render(SupportView)
-    expect([...href('Ask a question').searchParams.keys()]).toEqual(['template'])
+    expect([...href('Report a bug').searchParams.keys()]).toEqual(['template'])
   })
 
   it('keeps security problems out of the public issues', () => {
     render(SupportView)
     expect(href('Report it privately').pathname).toBe('/PayGlue/PayGlue-OS/security/advisories/new')
+    expect(href('See the published security advisories').pathname).toBe('/PayGlue/PayGlue-OS/security/advisories')
   })
 })

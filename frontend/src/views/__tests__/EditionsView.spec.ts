@@ -136,6 +136,20 @@ describe('EditionsView', () => {
     await waitFor(() => expect(screen.getByText('Current edition')).toBeInTheDocument())
   })
 
+  it('shows the field for a new key only to somebody who changed the edition', async () => {
+    await open(installation({ licence: licence() }, 3, 20))
+    expect(screen.queryByLabelText('Your new key')).toBeNull()
+    await fireEvent.click(screen.getByRole('button', { name: 'Enter a new key' }))
+    expect(screen.getByLabelText('Your new key')).toBeInTheDocument()
+  })
+
+  it('gives an address for billing questions, with the end of the key and never more', async () => {
+    await open(installation({ licence: licence() }, 3, 20))
+    const href = decodeURIComponent(screen.getByRole('link', { name: 'Write to us' }).getAttribute('href')!)
+    expect(href).toMatch(/^mailto:team@payglue\.io/)
+    expect(href).toContain(`Licence key ending in ${licence().key_end}`)
+  })
+
   it('says that nothing stops when a licence has ended', async () => {
     await open(installation({ licence: licence({ active: false, reason: 'expired', plan: 'agency' }) }, 14))
     expect(screen.getByText('Your Agency licence ended on 25 February 2027.')).toBeInTheDocument()

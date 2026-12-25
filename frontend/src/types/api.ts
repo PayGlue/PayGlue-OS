@@ -260,3 +260,46 @@ export interface ReleasesResponse {
   worked: boolean | null
   installation: InstallationState
 }
+
+/** What the setup asks for and Settings, System shows again. */
+export type MailService = 'smtp' | 'resend' | 'brevo' | 'log'
+export type MailSecurity = 'starttls' | 'tls' | 'none'
+export type Digest = 'off' | 'problems' | 'daily'
+
+export interface PlacePayload {
+  mode: 'local' | 'server'
+  address: string
+}
+
+export interface MailPayload {
+  service: MailService
+  host?: string
+  port?: number
+  security?: MailSecurity
+  user?: string
+  /** Left out while the stored one stays. */
+  secret?: string
+  sender?: string
+}
+
+export interface NoticesPayload {
+  email: string
+  digest: Digest
+}
+
+export interface SystemState {
+  place: { mode: PlacePayload['mode'] | null; address: string }
+  mail: {
+    /** null while nothing is saved and the environment decides. */
+    service: MailService | null
+    in_environment: boolean
+    host: string
+    port: number | null
+    security: MailSecurity | null
+    user: string
+    secret_stored: boolean
+    sender: string
+  }
+  notices: NoticesPayload & { saved: boolean }
+  setup_finished: boolean
+}

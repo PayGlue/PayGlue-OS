@@ -9,6 +9,9 @@ import type {
   IntegrationConfig,
   IntegrationCredentialWriteResult,
   IntegrationHealthStatus,
+  MailPayload,
+  NoticesPayload,
+  PlacePayload,
   PlanKey,
   PricingTableData,
   PricingTierData,
@@ -16,6 +19,7 @@ import type {
   DeliveryHealthSummary,
   ReleasesResponse,
   ReplayWebhookEventResult,
+  SystemState,
   TeamMember,
   TenantCreateResponse,
   TenantMembership,
@@ -1021,3 +1025,25 @@ export const claimLicence = (idToken: string, checkoutId: string) =>
 
 export const openBillingPortal = (idToken: string) =>
   installationCall<{ url: string }>(idToken, 'post', '/licence/portal')
+
+// -- setup and Settings, System ----------------------------------------------
+
+export const getSystem = (idToken: string) => installationCall<SystemState>(idToken, 'get', '/system')
+
+export const saveSystem = (
+  idToken: string,
+  parts: { place?: PlacePayload; mail?: MailPayload; notices?: NoticesPayload; setup_finished?: true },
+) => installationCall<SystemState>(idToken, 'patch', '/system', parts)
+
+/** Goes to the account that asks, with the settings from the form. */
+export const sendTestMail = (idToken: string, mail: MailPayload) =>
+  installationCall<{ sent_to: string }>(idToken, 'post', '/system/test-mail', { ...mail })
+
+/** What a form shows: a message per field, or one for all of it under `form`. */
+export const formErrors = (error: unknown): Record<string, string> => {
+  if (error instanceof ApiHttpError && error.status === 400 && error.data) {
+    const fields = Object.entries(error.data).filter(([, value]) => Array.isArray(value) && value.length > 0)
+    if (fields.length > 0) return Object.fromEntries(fields.map(([field, value]) => [field, String((value as unknown[])[0])]))
+  }
+  return { form: error instanceof Error ? error.message : 'Something went wrong. Please try again.' }
+}

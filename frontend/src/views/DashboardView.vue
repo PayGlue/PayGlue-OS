@@ -391,7 +391,7 @@ onMounted(async () => {
           <div class="mb-4 flex items-start justify-between">
             <span
               class="flex h-10 w-10 items-center justify-center rounded-xl"
-              :class="needsYouCount > 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'"
+              :class="needsYouCount > 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300' : pill.tone === 'neutral' ? 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'"
             >
               <svg v-if="needsYouCount === 0" class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/></svg>
               <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -400,10 +400,10 @@ onMounted(async () => {
           </div>
           <p class="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">{{ needsYouCount }}</p>
           <p class="mt-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
-            {{ needsYouCount === 0 ? (retryingCount > 0 ? 'Nothing needs you yet' : 'Every purchase reached Ghost') : needsYouCount === 1 ? 'Delivery needs you' : 'Deliveries need you' }}
+            {{ needsYouCount === 0 ? (retryingCount > 0 ? 'Nothing needs you yet' : pill.text) : needsYouCount === 1 ? 'Delivery needs you' : 'Deliveries need you' }}
           </p>
           <p class="mt-0.5 text-xs" :class="needsYouCount > 0 ? 'text-rose-700 dark:text-rose-300' : retryingCount > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'">
-            {{ needsYouCount > 0 ? needsYouNote : retryingCount > 0 ? `${retryingCount} retrying, PayGlue tries again` : 'Nothing to retry' }}
+            {{ needsYouCount > 0 ? needsYouNote : retryingCount > 0 ? `${retryingCount} retrying, PayGlue tries again` : deliveredCount > 0 ? 'Nothing to retry' : 'Problems show up here' }}
           </p>
         </RouterLink>
       </section>
@@ -471,7 +471,7 @@ onMounted(async () => {
               <span class="flex-1 text-sm font-semibold text-slate-800 dark:text-slate-100">Ghost CMS</span>
               <span class="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                 <span class="h-1.5 w-1.5 rounded-full" :class="cmsEnabled ? 'bg-emerald-500' : 'bg-slate-300'"></span>
-                {{ cmsEnabled ? 'Delivering' : 'Not connected' }}
+                {{ cmsEnabled ? 'Connected' : 'Not connected' }}
               </span>
             </div>
             <div v-for="h in healthItems" :key="h.key" class="flex items-center gap-3 border-t border-slate-100 dark:border-slate-800 px-5 py-2.5">

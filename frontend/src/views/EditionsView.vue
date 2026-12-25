@@ -18,6 +18,7 @@ import {
   startLicenceCheckout,
 } from '../lib/api'
 import { EDITIONS, formatDay } from '../lib/editions'
+import { teamEmail } from '../lib/shellLinks'
 import { useInstallationStore } from '../stores/installation'
 import { useSessionStore } from '../stores/session'
 import type { InstallationState, PlanKey } from '../types/api'
@@ -99,6 +100,8 @@ async function fetchPurchase(checkoutId: string) {
 
 // ---- Key entered by hand ----------------------------------------------------
 const key = ref('')
+// With a licence in use, only somebody who changed the edition has a new key.
+const enteringKey = ref(false)
 const checkingKey = ref(false)
 const keyError = ref('')
 const usedElsewhere = ref(false)
@@ -124,6 +127,7 @@ async function submitKey(move = false) {
     take(await enterLicenceKey(session.idToken!, key.value.trim(), move ? buyerEmail.value.trim() : undefined))
     key.value = ''
     buyerEmail.value = ''
+    enteringKey.value = false
     arrival.value = 'done'
   } catch (error) {
     if (move) moveError.value = messageOf(error)
@@ -177,6 +181,13 @@ const endedTitle = computed(() => {
   return old.expires_at ? `Your ${name} licence ended on ${formatDay(old.expires_at)}.` : `Your ${name} licence has ended.`
 })
 
+// The end of the key is enough to find the purchase. The key itself is not sent.
+const billingMail = computed(() => {
+  const end = licence.value?.key_end
+  const body = end ? `Licence key ending in ${end}\n\n` : ''
+  return `mailto:${teamEmail}?subject=${encodeURIComponent('PayGlue OS billing')}&body=${encodeURIComponent(body)}`
+})
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong. Please try again.')
 const take = (answer: InstallationState) => { installation.state = answer }
 
@@ -209,13 +220,13 @@ onUnmounted(() => {
 
       <template v-else>
         <div role="status" class="contents">
-          <p v-if="arrival === 'fetching'" class="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
+          <p v-if="arrival === 'fetching'" class="mb-5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-200">
             Payment received. Fetching your licence…
           </p>
-          <p v-else-if="arrival === 'late' && !active" class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <p v-else-if="arrival === 'late' && !active" class="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
             Your licence has not arrived yet. Copy the key from your receipt and enter it below.
           </p>
-          <p v-else-if="arrival === 'done' && active" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+          <p v-else-if="arrival === 'done' && active" class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
             Thank you. Your licence is active.
           </p>
         </div>
@@ -248,12 +259,15 @@ onUnmounted(() => {
               <dt class="text-slate-500 dark:text-slate-400">Key</dt>
               <dd class="font-mono text-slate-900 dark:text-slate-100"><span aria-label="hidden">••••••••</span> {{ licence.key_end }}</dd>
             </template>
-            <dt class="text-slate-500 dark:text-slate-400">Renews</dt>
+            <dt class="text-slate-500 dark:text-slate-400">Paid until</dt>
             <dd class="text-slate-900 dark:text-slate-100">{{ formatDay(licence.expires_at) || 'No end date' }}</dd>
           </dl>
           <template v-if="state.can_manage">
             <p class="mt-4 text-xs text-slate-500 dark:text-slate-400">
-              The key is also in your receipt. At each renewal and before a new publication we check the key. That check sends only the key and a random installation id.
+              The key is also in your receipt. The date moves on by itself while your subscription runs. If you cancel or pause it, your licence counts until that day, and your publications keep running after it.
+            </p>
+            <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              At each renewal and before a new publication we check the key. That check sends only the key and a random installation id.
             </p>
             <div class="mt-4 flex flex-wrap gap-2">
               <UiButton v-if="!installation.isFull" variant="primary" to="/tenant/create">Add publication</UiButton>
@@ -269,7 +283,9 @@ onUnmounted(() => {
                 <UiButton size="sm" @click="confirmRemove = false">Keep it</UiButton>
               </div>
             </div>
-            <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Under Manage billing you change your edition or card, download invoices or cancel.</p>
+            <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Under Manage billing you change your edition or card, download invoices or cancel. A new edition comes with a new key.
+              <button v-if="!enteringKey" type="button" class="font-medium text-indigo-600 underline underline-offset-2 dark:text-indigo-400" @click="enteringKey = true">Enter a new key</button>
+            </p>
             <p v-if="licenceError" role="alert" class="mt-3 text-sm text-rose-600 dark:text-rose-400">{{ licenceError }}</p>
           </template>
         </UiCard>
@@ -340,13 +356,13 @@ onUnmounted(() => {
         </UiCard>
 
         <!-- A key by hand -->
-        <UiCard v-if="state.can_manage && !state.local">
+        <UiCard v-if="state.can_manage && !state.local && (!active || enteringKey)">
           <form novalidate @submit.prevent="submitKey()">
             <label for="licence-key" class="block text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {{ active ? 'Changed your edition?' : 'Already have a key?' }}
+              {{ active ? 'Your new key' : 'Already have a key?' }}
             </label>
             <p id="licence-key-hint" class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              <template v-if="active">A new edition comes with a new key. Enter it here, it replaces the one in use.</template>
+              <template v-if="active">It is in the receipt for your new edition and replaces the key in use.</template>
               <template v-else>For example after moving to a new server, or if you did not come back here after paying. The key is in your receipt.</template>
             </p>
             <div class="mt-3 flex flex-col gap-2 sm:flex-row">
@@ -385,6 +401,18 @@ onUnmounted(() => {
               <UiButton size="sm" @click="usedElsewhere = false">Cancel</UiButton>
             </div>
           </form>
+        </UiCard>
+
+        <UiCard v-if="state.can_manage && !state.local">
+          <div class="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+            <div class="min-w-0 flex-1 basis-72">
+              <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Something wrong with your bill or licence?</h2>
+              <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Write to <a :href="billingMail" class="font-medium text-indigo-600 underline underline-offset-2 dark:text-indigo-400">{{ teamEmail }}</a>, best from the address you bought with. Please never send your whole key.
+              </p>
+            </div>
+            <UiButton :href="billingMail">Write to us</UiButton>
+          </div>
         </UiCard>
       </template>
     </div>

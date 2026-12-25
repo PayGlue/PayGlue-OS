@@ -7,6 +7,8 @@
 // (see style.css) so plain <input>/<select> in a slot pick up the 2.0 look.
 defineProps<{
   label?: string
+  /** Ties the label to the control in the slot. */
+  inputId?: string
   optional?: boolean
   hint?: string
   error?: string | null
@@ -15,12 +17,12 @@ defineProps<{
 
 <template>
   <div>
-    <label v-if="label" class="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+    <label v-if="label" :for="inputId" class="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
       {{ label }}
       <span v-if="optional" class="font-normal normal-case tracking-normal text-slate-400 dark:text-slate-500">(optional)</span>
     </label>
     <slot />
-    <p v-if="error" class="mt-1.5 text-xs text-rose-600 dark:text-rose-400">{{ error }}</p>
-    <p v-else-if="hint" class="mt-1.5 text-xs leading-relaxed text-slate-400 dark:text-slate-500">{{ hint }}</p>
+    <p v-if="error" role="alert" class="mt-1.5 text-xs text-rose-600 dark:text-rose-400">{{ error }}</p>
+    <p v-else-if="hint" class="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{{ hint }}</p>
   </div>
 </template>

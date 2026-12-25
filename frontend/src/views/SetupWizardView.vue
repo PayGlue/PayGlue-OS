@@ -2,27 +2,93 @@
 // Licensed under the Business Source License 1.1, see LICENSE.md
 
 <script setup lang="ts">
-// First run: a word about the software, then the first account. After that
-// the publication onboarding takes over.
+// First run: a letter, then five steps. The first two are held here until the
+// account exists, because before that nobody can be allowed to write anything.
+// From then on every step is saved on its own, and somebody who comes back
+// later continues where they stopped.
 //
-// Reachable only while the installation has no account. The backend decides
-// that by counting rows, never this file: an open registration on a machine
-// that faces the internet is the easiest way to lose it.
-import { computed, ref } from 'vue'
+// Reachable only while the installation has no account, or while that first
+// account has not finished. The backend decides both, never this file: an open
+// registration on a machine that faces the internet is the easiest way to lose
+// it.
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { bootstrapFirstAccount, installationNeedsSetup } from '../lib/authProvider'
-import { useSessionStore } from '../stores/session'
+import FormMessage from '../components/setup/FormMessage.vue'
+import MailForm from '../components/setup/MailForm.vue'
+import NoticesForm from '../components/setup/NoticesForm.vue'
+import PlaceForm from '../components/setup/PlaceForm.vue'
+import PublicationForm from '../components/setup/PublicationForm.vue'
 import PayGlueLogo from '../components/PayGlueLogo.vue'
+import FormField from '../components/ui/FormField.vue'
+import UiButton from '../components/ui/UiButton.vue'
+import { formErrors, getSystem, saveSystem } from '../lib/api'
+import { bootstrapFirstAccount, installationNeedsSetup, markSetupFinished } from '../lib/authProvider'
+import { useSessionStore } from '../stores/session'
+import type { MailPayload, NoticesPayload, PlacePayload, SystemState } from '../types/api'
+
+const STEPS = 5
+const HEADINGS: Record<number, { title: string; lead: string }> = {
+  1: { title: 'Where does this run?', lead: 'PayGlue uses the address for the links in its emails.' },
+  2: { title: 'Your account', lead: 'The first account is the administrator. Anyone else joins later by invitation only.' },
+  3: {
+    title: 'How should PayGlue send email?',
+    lead: 'For password resets, invitations and the notices in the next step. Your readers never get email from PayGlue, Ghost sends theirs.',
+  },
+  4: {
+    title: 'Who hears about problems?',
+    lead: 'The owner of a publication hears at once when purchases stop reaching Ghost. This address gets the overview of the whole installation.',
+  },
+  5: {
+    title: 'Connect your first publication',
+    lead: 'In Ghost Admin, open Settings, Integrations. Add a custom integration named PayGlue and copy its Admin API key.',
+  },
+}
 
 const router = useRouter()
 const session = useSessionStore()
 
-const step = ref<1 | 2>(1)
+/** 0 is the letter, 6 the summary. */
+const step = ref(0)
+const system = ref<SystemState | null>(null)
+const loading = ref(!installationNeedsSetup())
+const loadError = ref('')
+const busy = ref(false)
+const errors = ref<Record<string, string>>({})
+const heading = ref<HTMLElement | null>(null)
+
+watch(step, async () => {
+  errors.value = {}
+  window.scrollTo?.(0, 0)
+  await nextTick()
+  heading.value?.focus({ preventScroll: true })
+})
+
+const resume = async () => {
+  loading.value = true
+  loadError.value = ''
+  try {
+    system.value = await getSystem(session.idToken!)
+    step.value = !system.value.mail.service ? 3 : !system.value.notices.saved ? 4 : 5
+  } catch (error) {
+    loadError.value = error instanceof Error ? error.message : 'The setup could not be loaded.'
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(() => {
+  if (!installationNeedsSetup()) void resume()
+})
+
+// ---- 1 and 2: address and account ------------------------------------------
+const place = ref<PlacePayload | null>(null)
+const takePlace = (value: PlacePayload) => {
+  place.value = value
+  step.value = 2
+}
+
 const email = ref('')
 const password = ref('')
 const confirmation = ref('')
-const submitting = ref(false)
-const error = ref<string | null>(null)
 
 // The one rule that can honestly be shown live. Django also rejects passwords
 // that are entirely numeric, too close to the email address, or among the
@@ -34,30 +100,85 @@ const MIN_LENGTH = 10
 const longEnough = computed(() => password.value.length >= MIN_LENGTH)
 const matches = computed(() => confirmation.value.length > 0 && password.value === confirmation.value)
 const canCreate = computed(
-  () => email.value.trim().includes('@') && longEnough.value && matches.value && !submitting.value,
+  () => email.value.trim().includes('@') && longEnough.value && matches.value && !busy.value,
 )
 
 const createAccount = async () => {
-  if (!canCreate.value) return
-  submitting.value = true
-  error.value = null
+  if (!canCreate.value || !place.value) return
+  busy.value = true
+  errors.value = {}
   try {
-    await bootstrapFirstAccount(email.value.trim(), password.value)
-    await session.bootstrap()
-    // Straight into the publication step, which is the same screen every
-    // account sees when it has no publication yet.
-    router.replace({ name: 'tenant-onboarding' })
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Could not create the account.'
-    submitting.value = false
+    await bootstrapFirstAccount(email.value.trim(), password.value, place.value)
+  } catch (error) {
+    errors.value = { form: error instanceof Error ? error.message : 'Could not create the account.' }
+    busy.value = false
+    return
   }
+  // From here on there is an account, so a problem is one of the next step.
+  await session.bootstrap()
+  busy.value = false
+  await resume()
 }
 
-const stillNeedsSetup = computed(() => installationNeedsSetup())
+// ---- 3 and 4: mail and notices ----------------------------------------------
+const save = async (parts: Parameters<typeof saveSystem>[1], next: number) => {
+  if (busy.value) return
+  busy.value = true
+  errors.value = {}
+  try {
+    system.value = await saveSystem(session.idToken!, parts)
+    if (parts.setup_finished) markSetupFinished()
+    step.value = next
+  } catch (error) {
+    errors.value = formErrors(error)
+  } finally {
+    busy.value = false
+  }
+}
+const takeMail = (mail: MailPayload | null) => {
+  if (mail) void save({ mail }, 4)
+  else step.value = 4
+}
+const takeNotices = (notices: NoticesPayload) => save({ notices }, 5)
+
+// ---- 5: publication -----------------------------------------------------------
+const publication = ref<{ slug: string; name: string } | null>(null)
+const ghostConnected = ref(false)
+const finish = () => save({ setup_finished: true }, 6)
+const connected = () => {
+  ghostConnected.value = true
+  return finish()
+}
+
+// ---- Summary ------------------------------------------------------------------
+const MAILER = { smtp: 'SMTP', resend: 'Resend', brevo: 'Brevo', log: 'Not set up, emails go to the log' }
+const DIGEST = { off: 'no daily summary', problems: 'summary on days with problems', daily: 'summary every day' }
+const summary = computed(() => {
+  const now = system.value
+  if (!now) return []
+  return [
+    ['Address', now.place.address],
+    ['Administrator', session.user?.email ?? ''],
+    ['Email', now.mail.service ? MAILER[now.mail.service] : now.mail.in_environment ? 'Set in the .env file' : MAILER.log],
+    ['Notices', `${now.notices.email}, ${DIGEST[now.notices.digest]}`],
+    ['Publication', publication.value
+      ? `${publication.value.name}, ${ghostConnected.value ? 'connected to Ghost' : 'not connected to Ghost yet'}`
+      : 'None yet'],
+    ['Edition', 'Community, up to 3 publications'],
+  ]
+})
+const next = computed(() => {
+  if (!publication.value) return { label: 'Connect a publication', to: { name: 'tenant-onboarding' } }
+  const base = `/t/${publication.value.slug}`
+  return ghostConnected.value
+    ? { label: 'Connect a payment provider', to: `${base}/connections` }
+    : { label: 'Connect Ghost', to: `${base}/connection/ghost` }
+})
+const leave = (to: string | Record<string, string>) => router.replace(to)
 </script>
 
 <template>
-  <main class="flex min-h-screen items-center justify-center bg-slate-50 px-6 py-12 dark:bg-slate-950">
+  <main class="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12 sm:px-6 dark:bg-slate-950">
     <div class="w-full max-w-xl">
       <div class="mb-8 flex items-center gap-3">
         <PayGlueLogo size="lg" theme="auto" />
@@ -68,27 +189,32 @@ const stillNeedsSetup = computed(() => installationNeedsSetup())
         </span>
       </div>
 
-      <div class="mb-7 flex gap-1.5">
-        <span class="h-[3px] flex-1 rounded bg-indigo-600"></span>
+      <div v-if="step > 0" class="mb-7 flex gap-1.5" aria-hidden="true">
         <span
+          v-for="n in STEPS"
+          :key="n"
           class="h-[3px] flex-1 rounded"
-          :class="step === 2 ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-800'"
+          :class="n <= step ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-800'"
         ></span>
       </div>
 
       <div
-        class="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+        class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900"
       >
-        <!-- Step 1: what this is -->
-        <template v-if="step === 1">
-          <p class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Step 1 of 2
-          </p>
+        <p v-if="loading" class="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
+
+        <div v-else-if="loadError" class="space-y-4">
+          <FormMessage tone="bad">{{ loadError }}</FormMessage>
+          <UiButton @click="resume">Try again</UiButton>
+        </div>
+
+        <!-- What this is -->
+        <template v-else-if="step === 0">
           <h1 class="mb-2 text-2xl font-bold text-slate-900 dark:text-slate-100">
             Welcome to PayGlue OS
           </h1>
           <p class="mb-6 max-w-prose text-sm text-slate-500 dark:text-slate-400">
-            Next you create your account and connect your first publication. That takes a few minutes.
+            Five short steps, then PayGlue is ready. Everything except your account can be changed later under Settings, System.
           </p>
 
           <!-- Signed by name on purpose. PG-239 took personal attribution out
@@ -140,14 +266,8 @@ const stillNeedsSetup = computed(() => installationNeedsSetup())
             </p>
           </div>
 
-          <div class="mt-7 flex">
-            <button
-              type="button"
-              class="ml-auto rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
-              @click="step = 2"
-            >
-              Continue
-            </button>
+          <div class="mt-7 flex justify-end">
+            <UiButton variant="primary" @click="step = 1">Continue</UiButton>
           </div>
 
           <!-- The licence, as a note rather than a gate. -->
@@ -164,112 +284,90 @@ const stillNeedsSetup = computed(() => installationNeedsSetup())
           </div>
         </template>
 
-        <!-- Step 2: the first account -->
+        <!-- Done -->
+        <template v-else-if="step > STEPS">
+          <h1 ref="heading" tabindex="-1" class="mb-2 text-2xl font-bold text-slate-900 outline-none dark:text-slate-100">PayGlue is ready</h1>
+          <p class="mb-6 max-w-prose text-sm text-slate-500 dark:text-slate-400">
+            {{ ghostConnected
+              ? 'Next, connect the payment provider you sell with and make a test purchase.'
+              : 'Next, connect your Ghost site. After that comes your payment provider.' }}
+          </p>
+          <dl class="divide-y divide-slate-200 border-y border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+            <div v-for="[label, value] in summary" :key="label" class="flex flex-wrap justify-between gap-x-6 gap-y-0.5 py-2.5">
+              <dt class="text-slate-500 dark:text-slate-400">{{ label }}</dt>
+              <dd class="min-w-0 break-words font-medium text-slate-900 dark:text-slate-100">{{ value }}</dd>
+            </div>
+          </dl>
+          <div class="mt-7 flex flex-wrap justify-end gap-2">
+            <UiButton v-if="publication" @click="leave(`/t/${publication.slug}/dashboard`)">Open dashboard</UiButton>
+            <UiButton variant="primary" @click="leave(next.to)">{{ next.label }}</UiButton>
+          </div>
+        </template>
+
+        <!-- The five steps -->
         <template v-else>
           <p class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Step 2 of 2
+            Step {{ step }} of {{ STEPS }}
           </p>
-          <h1 class="mb-2 text-2xl font-bold text-slate-900 dark:text-slate-100">Your account</h1>
-          <p class="mb-6 max-w-prose text-sm text-slate-500 dark:text-slate-400">
-            The first account is the administrator. Anyone else joins later by invitation only.
-          </p>
+          <h1 ref="heading" tabindex="-1" class="mb-2 text-2xl font-bold text-slate-900 outline-none dark:text-slate-100">
+            {{ HEADINGS[step]?.title }}
+          </h1>
+          <p class="mb-6 max-w-prose text-sm leading-relaxed text-slate-500 dark:text-slate-400">{{ HEADINGS[step]?.lead }}</p>
 
-          <form class="space-y-4" @submit.prevent="createAccount">
-            <div>
-              <label for="setup-email" class="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">
-                Email
-              </label>
-              <input
-                id="setup-email"
-                v-model="email"
-                type="email"
-                autocomplete="username"
-                placeholder="you@yourdomain.com"
-                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              />
-              <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                Also where a password reset link would be sent, which needs outgoing mail to be
-                configured.
-              </p>
+          <PlaceForm v-if="step === 1" :initial="place" @save="takePlace">
+            <div class="flex justify-between gap-3 pt-1">
+              <UiButton @click="step = 0">Back</UiButton>
+              <UiButton type="submit" variant="primary">Continue</UiButton>
             </div>
+          </PlaceForm>
 
-            <div>
-              <label for="setup-password" class="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">
-                Password
-              </label>
-              <input
-                id="setup-password"
-                v-model="password"
-                type="password"
-                autocomplete="new-password"
-                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              />
-              <p
-                class="mt-1.5 text-xs"
-                :class="longEnough
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-slate-500 dark:text-slate-400'"
-              >
-                At least {{ MIN_LENGTH }} characters. It also cannot be all digits, too close to
-                your email address, or a commonly used password.
-              </p>
-            </div>
-
-            <div>
-              <label for="setup-confirm" class="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300">
-                Confirm password
-              </label>
-              <input
-                id="setup-confirm"
-                v-model="confirmation"
-                type="password"
-                autocomplete="new-password"
-                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              />
-              <p
-                v-if="confirmation.length > 0 && !matches"
-                class="mt-1.5 text-xs text-rose-600 dark:text-rose-400"
-              >
-                The two do not match.
-              </p>
-            </div>
-
-            <p
-              v-if="error"
-              class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+          <form v-else-if="step === 2" class="space-y-5" @submit.prevent="createAccount">
+            <FormField label="Email" input-id="setup-email" hint="You sign in with it, and links to reset your password go there.">
+              <input id="setup-email" v-model="email" type="email" autocomplete="username" placeholder="you@your-domain.com" class="pg-input" />
+            </FormField>
+            <FormField
+              label="Password"
+              input-id="setup-password"
+              :hint="`At least ${MIN_LENGTH} characters. It also cannot be all digits, too close to your email address, or a commonly used password.`"
             >
-              {{ error }}
-            </p>
+              <input id="setup-password" v-model="password" type="password" autocomplete="new-password" class="pg-input" />
+            </FormField>
+            <FormField label="Confirm password" input-id="setup-confirm" :error="confirmation && !matches ? 'The two do not match.' : null">
+              <input id="setup-confirm" v-model="confirmation" type="password" autocomplete="new-password" class="pg-input" />
+            </FormField>
+            <FormMessage v-if="errors.form" tone="bad">{{ errors.form }}</FormMessage>
 
-            <div class="flex items-center gap-3 pt-1">
-              <button
-                type="button"
-                class="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-slate-400 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300"
-                @click="step = 1"
-              >
-                Back
-              </button>
-              <button
-                type="submit"
-                class="ml-auto rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
-                :disabled="!canCreate"
-              >
-                {{ submitting ? 'Creating...' : 'Create account' }}
-              </button>
+            <div class="flex justify-between gap-3 pt-1">
+              <UiButton @click="step = 1">Back</UiButton>
+              <UiButton type="submit" variant="primary" :disabled="!canCreate">{{ busy ? 'Creating…' : 'Create account' }}</UiButton>
             </div>
           </form>
+
+          <MailForm v-else-if="step === 3 && system" :state="system" :errors="errors" @save="takeMail">
+            <div class="flex justify-end pt-1">
+              <UiButton type="submit" variant="primary" :disabled="busy">{{ busy ? 'Saving…' : 'Continue' }}</UiButton>
+            </div>
+          </MailForm>
+
+          <NoticesForm v-else-if="step === 4 && system" :state="system" :own-email="session.user?.email ?? ''" :errors="errors" @save="takeNotices">
+            <div class="flex justify-between gap-3 pt-1">
+              <UiButton @click="step = 3">Back</UiButton>
+              <UiButton type="submit" variant="primary" :disabled="busy">{{ busy ? 'Saving…' : 'Continue' }}</UiButton>
+            </div>
+          </NoticesForm>
+
+          <template v-else-if="step === 5">
+            <PublicationForm v-model:created="publication" v-model:busy="busy" @connected="connected">
+              <FormMessage v-if="errors.form" tone="bad">{{ errors.form }}</FormMessage>
+              <div class="flex flex-wrap items-center gap-3 pt-1">
+                <UiButton :disabled="busy" @click="step = 4">Back</UiButton>
+                <UiButton variant="ghost" class="ml-auto" :disabled="busy" @click="finish">{{ publication ? 'Connect Ghost later' : 'Skip for now' }}</UiButton>
+                <UiButton type="submit" variant="primary" :disabled="busy">{{ busy ? 'Connecting…' : 'Connect' }}</UiButton>
+              </div>
+            </PublicationForm>
+          </template>
         </template>
       </div>
-
-      <p
-        v-if="!stillNeedsSetup"
-        class="mt-6 text-center text-sm text-slate-500 dark:text-slate-400"
-      >
-        This installation already has an account.
-        <RouterLink to="/login" class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
-          Sign in
-        </RouterLink>
-      </p>
     </div>
   </main>
 </template>

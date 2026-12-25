@@ -4,7 +4,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteLocationNormalized } from 'vue-router'
 import { useSessionStore } from '../stores/session'
-import { installationNeedsSetup } from '../lib/authProvider'
+import { installationNeedsSetup, installationSetupIsOpen } from '../lib/authProvider'
 
 const LoginView = () => import('../views/LoginView.vue')
 const DashboardEntryView = () => import('../views/DashboardEntryView.vue')
@@ -30,6 +30,8 @@ const ConnectionStripeView = () => import('../views/ConnectionStripeView.vue')
 const OrganizationView = () => import('../views/OrganizationView.vue')
 const EditionsView = () => import('../views/EditionsView.vue')
 const SupportView = () => import('../views/SupportView.vue')
+const SystemView = () => import('../views/SystemView.vue')
+const ContributeView = () => import('../views/ContributeView.vue')
 const ResetPasswordView = () => import('../views/ResetPasswordView.vue')
 const AuthResetView = () => import('../views/AuthResetView.vue')
 const SetupWizardView = () => import('../views/SetupWizardView.vue')
@@ -66,11 +68,11 @@ const router = createRouter({
     },
     {
       // First run: the guard below sends everything here while this
-      // installation has no account, and nothing here once it has one.
+      // installation has no account, and the first account until the setup is
+      // finished. Nobody gets here after that.
       path: '/setup',
       name: 'setup',
       component: SetupWizardView,
-      meta: { skipBootstrap: true },
     },
     {
       path: '/login',
@@ -286,6 +288,18 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresTenantMatch: true },
     },
     {
+      path: '/t/:tenantSlug/system',
+      name: 'system',
+      component: SystemView,
+      meta: { requiresAuth: true, requiresTenantMatch: true },
+    },
+    {
+      path: '/t/:tenantSlug/contribute',
+      name: 'contribute',
+      component: ContributeView,
+      meta: { requiresAuth: true, requiresTenantMatch: true },
+    },
+    {
       path: '/t/:tenantSlug/events',
       name: 'events',
       component: EventsView,
@@ -319,8 +333,10 @@ router.beforeEach(async (to) => {
   if (installationNeedsSetup() && to.name !== 'setup') {
     return { name: 'setup' }
   }
-  if (!installationNeedsSetup() && to.name === 'setup') {
-    return { name: 'login' }
+  if (to.name === 'setup') {
+    if (installationNeedsSetup()) return true
+    if (!session.isAuthenticated) return { name: 'login', query: { redirect: '/setup' } }
+    return installationSetupIsOpen() ? true : { name: 'dashboard-entry' }
   }
 
   const requiresAuth = Boolean(to.meta.requiresAuth)
@@ -330,6 +346,10 @@ router.beforeEach(async (to) => {
 
   if (!session.idToken || !session.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
+  }
+
+  if (session.memberships.length === 0 && installationSetupIsOpen()) {
+    return { name: 'setup' }
   }
 
   if (

@@ -10,6 +10,9 @@ import {
   getSession,
   installationNeedsSetup,
   loadInstallationStatus,
+  markSetupFinished,
+  installationSetupIsOpen,
+  bootstrapFirstAccount,
   signInWithPassword,
   signOut,
 } from '../authProvider'
@@ -59,6 +62,23 @@ describe('accounts on this installation', () => {
     get.mockResolvedValue({ data: { needs_setup: false } })
     await loadInstallationStatus()
     expect(installationNeedsSetup()).toBe(false)
+  })
+
+  it('keeps the setup open for the first account until the last step', async () => {
+    const get = vi.spyOn(api, 'get')
+    get.mockResolvedValue({ data: { needs_setup: true, setup_finished: false } })
+    await loadInstallationStatus()
+    expect(installationSetupIsOpen()).toBe(false)
+
+    vi.spyOn(api, 'post').mockResolvedValue(tokenResponse('token-abc'))
+    await bootstrapFirstAccount('owner@example.com', 'a-real-password')
+    expect(installationSetupIsOpen()).toBe(true)
+    markSetupFinished()
+    expect(installationSetupIsOpen()).toBe(false)
+
+    get.mockResolvedValue({ data: { needs_setup: false, setup_finished: false } })
+    await loadInstallationStatus()
+    expect(installationSetupIsOpen()).toBe(true)
   })
 
   it('shows the sign-in rather than the setup when the backend does not answer', async () => {

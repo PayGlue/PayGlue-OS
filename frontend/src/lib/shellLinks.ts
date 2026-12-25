@@ -6,3 +6,8 @@
 export const repoHref = 'https://github.com/PayGlue/PayGlue-OS'
 export const releasesHref = `${repoHref}/releases`
 export const statusHref = ''
+/** Questions go to people, ideas to the board everybody can vote on. */
+export const helpHref = 'https://hub.payglue.io/support'
+export const ideasHref = 'https://hub.payglue.io/?board=ideas'
+/** For what is nobody else's business: billing, and security without a GitHub account. */
+export const teamEmail = 'team@payglue.io'

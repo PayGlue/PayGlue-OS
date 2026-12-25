@@ -2,12 +2,13 @@
 // Licensed under the Business Source License 1.1, see LICENSE.md
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useSessionStore } from '../stores/session'
 import { getSession } from '../lib/authProvider'
-import { api, createTenant, updateIntegrationConfig, setIntegrationCredentials } from '../lib/api'
+import { createTenant, updateIntegrationConfig, setIntegrationCredentials } from '../lib/api'
 import { isPlanLimitError } from '../lib/planUpgrade'
+import { MIN_SLUG_LENGTH, usePublicationSlug } from '../lib/publicationSlug'
 import { useInstallationStore } from '../stores/installation'
 import AppShell from '../components/AppShell.vue'
 import PayGlueLogo from '../components/PayGlueLogo.vue'
@@ -31,8 +32,6 @@ const step = ref<1 | 2 | 3>([1, 2, 3].includes(initialStep) ? initialStep : 1)
 
 // Step 1: Publication
 const orgName = ref('')
-const slugAvailable = ref<boolean | null>(null)
-const checkingSlug = ref(false)
 const isCreating = ref(false)
 const createError = ref<string | null>(null)
 
@@ -54,37 +53,8 @@ onMounted(async () => {
   if (installation.isFull && step.value === 1) await goToPlans()
 })
 
-const slug = computed(() =>
-  orgName.value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '-')
-    .replace(/-{2,}/g, '-')
-    .replace(/^-|-$/g, ''),
-)
-
-const slugValid = computed(() => slug.value.length >= 3)
-
-let checkTimeout: ReturnType<typeof setTimeout> | null = null
-
-watch(slug, (val) => {
-  slugAvailable.value = null
-  if (!val || val.length < 3) return
-  if (checkTimeout) clearTimeout(checkTimeout)
-  checkingSlug.value = true
-  checkTimeout = setTimeout(async () => {
-    try {
-      const { data } = await api.get<{ available: boolean }>(
-        `/api/v1/tenants/slug-check?slug=${encodeURIComponent(val)}`,
-        { headers: { Authorization: `Bearer ${session.idToken}` } },
-      )
-      slugAvailable.value = data.available
-    } catch {
-      slugAvailable.value = null
-    }
-    checkingSlug.value = false
-  }, 400)
-})
+const { slug, available: slugAvailable, checking: checkingSlug } = usePublicationSlug(orgName, () => session.idToken)
+const slugValid = computed(() => slug.value.length >= MIN_SLUG_LENGTH)
 
 const canProceed = computed(() => slugValid.value && slugAvailable.value === true)
 
