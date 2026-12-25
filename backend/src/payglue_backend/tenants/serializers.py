@@ -8,6 +8,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from payglue_backend.authn.lifecycle_emails import send_lifecycle_email
+from payglue_backend.tenants.cascade_delete import delete_slug_data
 from payglue_backend.tenants.models import (
     BillingAccount,
     BillingProfile,
@@ -137,6 +138,9 @@ class TenantCreateSerializer(serializers.Serializer):
                         billing_account, LifecycleEmailTemplate.Trigger.ONBOARDING_WELCOME
                     )
                 )
+            # The slug is free, so anything stored under it belongs to a
+            # publication that no longer exists. A new one starts empty.
+            delete_slug_data(slug)
             tenant = Tenant.objects.create(
                 slug=slug, schema_name=slug.replace("-", "_"), billing_account=billing_account
             )
