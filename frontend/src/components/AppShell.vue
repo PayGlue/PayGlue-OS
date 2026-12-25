@@ -478,7 +478,6 @@ watch(
             @click="openReleases"
           >
             <PayGlueLogo size="md" theme="dark">
-              <template #suffix><span class="ml-1 font-semibold text-slate-400">OS</span></template>
               <template #below>
                 <span v-if="installation.state" class="flex items-center gap-1.5 text-[11px] font-medium leading-4 text-slate-400">
                   v{{ installation.state.version }}
@@ -897,7 +896,6 @@ watch(
               @click="openReleases"
             >
               <PayGlueLogo size="md" theme="dark">
-                <template #suffix><span class="ml-1 font-semibold text-slate-400">OS</span></template>
                 <template #below>
                   <span v-if="installation.state" class="flex items-center gap-1.5 text-[11px] font-medium leading-4 text-slate-400">
                     v{{ installation.state.version }}

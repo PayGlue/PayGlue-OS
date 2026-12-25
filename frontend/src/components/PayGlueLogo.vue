@@ -32,6 +32,12 @@ const PAY_CLASS = {
   dark: 'text-indigo-400',
   auto: 'text-indigo-600 dark:text-indigo-400',
 } as const
+
+const OS_CLASS = {
+  light: 'text-slate-500',
+  dark: 'text-slate-400',
+  auto: 'text-slate-500 dark:text-slate-400',
+} as const
 </script>
 
 <template>
@@ -44,7 +50,7 @@ const PAY_CLASS = {
     </span>
     <span class="flex flex-col">
       <span class="font-extrabold tracking-tight" :class="size === 'sm' ? 'text-sm' : size === 'lg' ? 'text-2xl' : 'text-base leading-5'">
-        <span :class="PAY_CLASS[theme]">Pay</span><span :class="GLUE_CLASS[theme]">Glue</span><slot name="suffix" />
+        <span :class="PAY_CLASS[theme]">Pay</span><span :class="GLUE_CLASS[theme]">Glue</span><span class="ml-1 font-semibold" :class="OS_CLASS[theme]">OS</span>
       </span>
       <slot name="below" />
     </span>
