@@ -193,7 +193,14 @@ PayGlue needs a small script tag in your Ghost theme's `<head>`. Go to **Setting
 
 ## Cloudflare Worker proxy
 
-The Cloudflare Worker acts as a secure reverse proxy between payment providers and your Django backend. Providers send webhooks to a public URL (e.g. `api.your-domain.com`), and the Worker forwards them to your backend with an authentication token.
+Optional. Payment providers need a public address for your backend, and any
+reverse proxy with HTTPS gives them one. Put that address into
+`PUBLIC_API_BASE_URL` for the backend and `VITE_PUBLIC_API_BASE_URL` for the
+dashboard, so the webhook addresses it shows are the ones providers can reach.
+
+If your domain is on Cloudflare already, the Worker in this repository can take
+that part: it answers at `api.your-domain.com` and passes requests on to your
+backend.
 
 ### What you need
 
@@ -218,18 +225,19 @@ The Cloudflare Worker acts as a secure reverse proxy between payment providers a
    zone_name = "your-domain.com"
    ```
 
-3. Set secrets (these are not stored in `wrangler.toml`):
-   ```bash
-   wrangler secret put WEBHOOK_ENDPOINT_TOKEN
-   ```
-
-4. Deploy:
+3. Deploy:
    ```bash
    wrangler deploy
    ```
 
-5. In your `.env`, set `WEBHOOK_ENDPOINT_TOKEN` to the same value you used in step 3.
+Only if a payment provider still calls an address without `key=` in it, from an
+older version: run `wrangler secret put WEBHOOK_ENDPOINT_TOKEN`, and set
+`WEBHOOK_ENDPOINT_TOKEN` to the same value and
+`WEBHOOK_ALLOW_GLOBAL_ENDPOINT_TOKEN=1` in the environment of your backend.
 
 ### How the proxy works
 
-All requests to `api.your-domain.com` are forwarded to your backend. The Worker adds the `WEBHOOK_ENDPOINT_TOKEN` as a header on webhook requests so the Django backend can verify they came through the proxy and not directly from the public internet.
+Webhooks, the API and the embed scripts are passed on to your backend as they
+arrive. Every publication has its own key in its webhook address, and the
+backend checks it. `WEBHOOK_ENDPOINT_TOKEN` is only for addresses from older
+versions, which carry no key yet.

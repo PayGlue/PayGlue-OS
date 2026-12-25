@@ -103,7 +103,7 @@ The complete walkthrough, including per-provider setup, auth options, and recomm
 | Auth | Accounts kept by the installation, or Supabase Auth (ES256 JWT) / any JWKS-compatible issuer |
 | Database | PostgreSQL |
 | Queue / Cache | Redis |
-| Webhook proxy | Cloudflare Workers (included), or any reverse proxy |
+| Public address | Any reverse proxy with HTTPS, or the Cloudflare Worker included here |
 
 No hard dependency on any specific cloud provider. Docker Compose brings up everything locally.
 

@@ -39,35 +39,20 @@ export default {
       return new Response(null, { status: 204, headers: CORS_HEADERS })
     }
 
-    // Route Polar webhooks to Django: /webhooks/polar?tenant={slug} → /t/{slug}/webhooks/polar/{token}/
-    if (path === '/webhooks/polar') {
-      const tenantSlug = url.searchParams.get('tenant')
-      if (!tenantSlug) return new Response('Missing tenant parameter', { status: 400, headers: CORS_HEADERS })
-      const token = env.WEBHOOK_ENDPOINT_TOKEN
-      const djangoPath = `/t/${tenantSlug}/webhooks/polar/${token}/`
-      const target = new URL(env.RAILWAY_BACKEND_URL + djangoPath)
+    // Webhook addresses from before every publication had its own key carry only
+    // the tenant. They get the shared token here. Everything else goes through
+    // as it is, the backend reads tenant and key itself.
+    const webhook = path.match(/^\/webhooks\/([a-z0-9_-]+)$/)
+    const tenant = url.searchParams.get('tenant')
+    if (webhook && tenant && !url.searchParams.get('key')) {
+      const target = new URL(env.RAILWAY_BACKEND_URL)
+      target.pathname = `/t/${encodeURIComponent(tenant)}/webhooks/${webhook[1]}/${env.WEBHOOK_ENDPOINT_TOKEN}/`
       const res = await fetch(new Request(target.toString(), {
         method: request.method,
         headers: request.headers,
         body: request.body,
       }))
-      console.log(`[webhook] polar tenant=${tenantSlug} → ${res.status}`)
-      return addCors(res)
-    }
-
-    // Route PayPal webhooks to Django: /webhooks/paypal?tenant={slug} → /t/{slug}/webhooks/paypal/{token}/
-    if (path === '/webhooks/paypal') {
-      const tenantSlug = url.searchParams.get('tenant')
-      if (!tenantSlug) return new Response('Missing tenant parameter', { status: 400, headers: CORS_HEADERS })
-      const token = env.WEBHOOK_ENDPOINT_TOKEN
-      const djangoPath = `/t/${tenantSlug}/webhooks/paypal/${token}/`
-      const target = new URL(env.RAILWAY_BACKEND_URL + djangoPath)
-      const res = await fetch(new Request(target.toString(), {
-        method: request.method,
-        headers: request.headers,
-        body: request.body,
-      }))
-      console.log(`[webhook] paypal tenant=${tenantSlug} → ${res.status}`)
+      console.log(`[webhook] ${webhook[1]} tenant=${tenant} → ${res.status}`)
       return addCors(res)
     }
 
@@ -86,6 +71,7 @@ export default {
     if (
       path.startsWith('/t/') ||
       path.startsWith('/api/') ||
+      path.startsWith('/webhooks/') ||
       path === '/paywall.js' ||
       path === '/button.js' ||
       path === '/pricing-table.js'
