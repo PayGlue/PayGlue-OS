@@ -29,7 +29,12 @@ from payglue_backend.tenants import support
 from payglue_backend.tenants.audit import write_public_audit_event
 # Canonical list of every slug-string-keyed model; maintained for the delete
 # cascade (PG-187), reused here so a rename can't silently miss one.
-from payglue_backend.tenants.cascade_delete import TENANT_SLUG_CONTENT_MODELS, WEBHOOK_LOG_MODELS
+from payglue_backend.tenants.cascade_delete import (
+    TENANT_SLUG_CONTENT_MODELS,
+    WEBHOOK_LOG_MODELS,
+    delete_slug_data,
+    delete_tenant_cascade,
+)
 from datetime import timedelta
 
 from payglue_backend.authn.lifecycle_emails import (
@@ -165,6 +170,9 @@ class TenantDetailView(APIView):
             # the dashboard then showed all connections as never configured.
             # One transaction, so a partial re-key can't strand half the data.
             with transaction.atomic():
+                # Same as on creation: nothing an earlier publication left under
+                # the free slug may end up in this one.
+                delete_slug_data(new_slug)
                 Tenant.objects.filter(pk=tenant.pk).update(slug=new_slug, updated_at=timezone.now())
                 for _label, model, _display in TENANT_SLUG_CONTENT_MODELS:
                     model.objects.filter(tenant_slug=old_slug).update(tenant_slug=new_slug)
@@ -188,7 +196,11 @@ class TenantDetailView(APIView):
                 {"detail": "Not found or insufficient permissions."},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        membership.tenant.delete()
+        # Not membership.tenant.delete(): connections, credentials, mappings and
+        # events hang on the slug rather than on a foreign key, so they would
+        # stay behind and belong to the next person who takes the free slug.
+        with transaction.atomic():
+            delete_tenant_cascade(membership.tenant)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

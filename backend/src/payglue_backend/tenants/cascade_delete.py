@@ -12,6 +12,7 @@ from payglue_backend.tenants.models import BillingAccount, Tenant, TenantMembers
 from payglue_backend.webhooks.models import (
     AccessSource,
     BuyButton,
+    DeliveryAlert,
     IntegrationConfig,
     PaywallConfig,
     PricingTable,
@@ -42,6 +43,7 @@ WEBHOOK_LOG_MODELS = (
     ("Webhook inbound events", WebhookInboundEvent),
     ("Webhook event records (idempotency log)", WebhookEventRecord),
     ("Purchases behind member access", AccessSource),
+    ("Delivery alerts", DeliveryAlert),
 )
 
 
@@ -60,6 +62,19 @@ def tenant_cascade_preview(tenant_slug: str) -> dict:
     return {"listed": listed, "log_counts": log_counts}
 
 
+def delete_slug_data(slug: str) -> None:
+    """Deletes every row that belongs to a publication only by its slug.
+
+    Also called before a publication is created: a slug is free as soon as its
+    publication is gone, and whatever an earlier one left behind must not turn
+    up in the new one.
+    """
+    for _label, model, _display in TENANT_SLUG_CONTENT_MODELS:
+        model.objects.filter(tenant_slug=slug).delete()
+    for _label, model in WEBHOOK_LOG_MODELS:
+        model.objects.filter(tenant_slug=slug).delete()
+
+
 def delete_tenant_cascade(tenant: Tenant) -> None:
     """Actually deletes a tenant and every tenant_slug-linked row for it.
 
@@ -69,10 +84,7 @@ def delete_tenant_cascade(tenant: Tenant) -> None:
     on_delete=CASCADE, so tenant.delete() takes care of those on its own --
     only the tenant_slug-linked models below need explicit cleanup.
     """
-    for _label, model, _display in TENANT_SLUG_CONTENT_MODELS:
-        model.objects.filter(tenant_slug=tenant.slug).delete()
-    for _label, model in WEBHOOK_LOG_MODELS:
-        model.objects.filter(tenant_slug=tenant.slug).delete()
+    delete_slug_data(tenant.slug)
     tenant.delete()
 
 
