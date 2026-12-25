@@ -19,6 +19,7 @@ from rest_framework.views import APIView
 
 from payglue_backend.authn.authentication import SupabaseBearerAuthentication
 from payglue_backend.authn.invitations import normalize_email
+from payglue_backend.authn.checkout_tag import DASHBOARD_SOURCE, is_signed_dashboard_checkout
 from payglue_backend.authn.creem_access import (
     AccessValidationResult as CreemAccessValidationResult,
     CreemAccessError,
@@ -338,12 +339,21 @@ class CreemCheckoutWebhookView(APIView):
         # BillingAccount's plan directly, instead of running the InvitationGrant
         # flow below (which is for brand-new signups, not upgrades/downgrades
         # by someone who already has an account).
+        # The tag only counts with our own signature on it: Creem payment
+        # links accept metadata from the buyer, so an unsigned tag could name
+        # any account and any subscription to cancel.
         metadata = checkout.get("metadata") or {}
         billing_account = None
-        if metadata.get("source") == "dashboard_upgrade" and metadata.get("billing_account_id"):
+        if is_signed_dashboard_checkout(metadata):
             billing_account = BillingAccount.objects.filter(
                 id=metadata["billing_account_id"]
             ).first()
+        elif isinstance(metadata, dict) and metadata.get("source") == DASHBOARD_SOURCE:
+            logger.warning(
+                "checkout.completed carries a dashboard tag without a valid signature, "
+                "tag ignored (checkout %s)",
+                checkout.get("id") or "-",
+            )
 
         # A checkout that our own Plans page did not start carries nothing but
         # the email the buyer typed into Creem's form. That email proves

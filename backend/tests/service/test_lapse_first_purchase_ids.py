@@ -20,6 +20,7 @@ import pytest
 from django.test import Client
 from django.utils import timezone
 
+from payglue_backend.authn.checkout_tag import dashboard_checkout_metadata
 from payglue_backend.tenants.models import (
     BillingAccount,
     InvitationGrant,
@@ -167,7 +168,7 @@ def test_checkout_for_lapsed_account_resumes_workspaces(webhook_settings) -> Non
             "customer": {"id": "cust_lapsed", "email": "lapsed@example.com"},
             "product": {"id": solo.creem_product_id},
             "subscription": {"id": "sub_new"},
-            "metadata": {"source": "dashboard_upgrade", "billing_account_id": account.id},
+            "metadata": dashboard_checkout_metadata(account.id),
         },
     }
 

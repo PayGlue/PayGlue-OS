@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import pytest
 from django.test import Client
 
+from payglue_backend.authn.checkout_tag import is_signed_dashboard_checkout
 from payglue_backend.authn.creem_access import CreemAccessError
 from payglue_backend.tenants.models import BillingAccount, Plan, Tenant, TenantMembership, UserProfile
 
@@ -517,6 +518,8 @@ def test_account_checkout_works_while_every_workspace_is_paused(monkeypatch: pyt
     assert account_resp.status_code == 200
     assert account_resp.json()["checkout_url"] == "https://creem.io/checkout/sess_back"
     assert captured["body"]["metadata"]["billing_account_id"] == owner.billing_account.id
+    # The webhook only acts on a tag we signed ourselves.
+    assert is_signed_dashboard_checkout(captured["body"]["metadata"])
     assert captured["body"]["customer"]["email"] == owner.email
 
 

@@ -97,9 +97,10 @@ def _extract_claims(payload: dict) -> VerifiedTokenClaims:
     email = payload.get("email")
     if not isinstance(uid, str) or not uid:
         raise InvalidAuthTokenError
+    # Only the top-level claim is set by the identity provider.
+    # `user_metadata` belongs to the user, who can write any address into it,
+    # and the profile lookup links accounts by email.
     if not isinstance(email, str) or not email:
-        email = payload.get("user_metadata", {}).get("email", "")
-    if not email:
         raise InvalidAuthTokenError
 
     return VerifiedTokenClaims(firebase_uid=uid, email=email)
