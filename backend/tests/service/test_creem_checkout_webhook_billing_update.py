@@ -11,6 +11,7 @@ import json
 import pytest
 from django.test import Client
 
+from payglue_backend.authn.checkout_tag import dashboard_checkout_metadata
 from payglue_backend.tenants.models import BillingAccount, InvitationGrant, Plan, UserProfile
 
 
@@ -43,7 +44,7 @@ def _checkout_payload(customer_id: str, product_id: str, subscription_id: str, b
             "customer": {"id": customer_id, "email": "upgrader@example.com"},
             "product": {"id": product_id},
             "subscription": {"id": subscription_id},
-            "metadata": {"source": "dashboard_upgrade", "billing_account_id": billing_account_id},
+            "metadata": dashboard_checkout_metadata(billing_account_id),
         },
     }
 
@@ -118,11 +119,7 @@ def test_dashboard_upgrade_cancels_the_previous_subscription_immediately(
             "customer": {"id": "cust_123", "email": "switcher@example.com"},
             "product": {"id": studio.creem_product_id},
             "subscription": {"id": "sub_new"},
-            "metadata": {
-                "source": "dashboard_upgrade",
-                "billing_account_id": billing_account.id,
-                "previous_subscription_id": "sub_old",
-            },
+            "metadata": dashboard_checkout_metadata(billing_account.id, "sub_old"),
         },
     }
 

@@ -11,6 +11,7 @@ import pytest
 from django.core import mail
 from django.test import Client
 
+from payglue_backend.authn.checkout_tag import dashboard_checkout_metadata
 from payglue_backend.tenants.models import BillingAccount, LifecycleEmailTemplate, Plan, UserProfile
 
 
@@ -43,7 +44,7 @@ def _switch_payload(email: str, product_id: str, billing_account_id: int, subscr
             "customer": {"id": "cust_1", "email": email},
             "product": {"id": product_id},
             "subscription": {"id": subscription_id},
-            "metadata": {"source": "dashboard_upgrade", "billing_account_id": billing_account_id},
+            "metadata": dashboard_checkout_metadata(billing_account_id),
         },
     }
 

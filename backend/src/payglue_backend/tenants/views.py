@@ -19,6 +19,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from payglue_backend.authn.checkout_tag import dashboard_checkout_metadata
 from payglue_backend.authn.step_up import StepUpError, require_step_up
 from payglue_backend.authn.authentication import SupabaseBearerAuthentication
 from payglue_backend.authn.rbac import resolve_tenant_membership
@@ -1829,12 +1830,9 @@ def start_plan_checkout(request: Request, support_path: str) -> Response:
     # reliable fallback lookup) so the webhook cancels it once this new
     # one is confirmed, as a safety net -- see PG-150 follow-up.
     previous_subscription_id = _creem_current_subscription_id(request.user_profile)
-    metadata: dict[str, str | int | None] = {
-        "source": "dashboard_upgrade",
-        "billing_account_id": billing_account.id if billing_account else None,
-    }
-    if previous_subscription_id:
-        metadata["previous_subscription_id"] = previous_subscription_id
+    metadata = dashboard_checkout_metadata(
+        billing_account.id if billing_account else None, previous_subscription_id or None
+    )
 
     try:
         data = _post(
