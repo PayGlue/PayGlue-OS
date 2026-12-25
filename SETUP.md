@@ -207,17 +207,15 @@ backend.
    zone_name = "your-domain.com"
    ```
 
-3. Set secrets (these are not stored in `wrangler.toml`):
-   ```bash
-   wrangler secret put WEBHOOK_ENDPOINT_TOKEN
-   ```
-
-4. Deploy:
+3. Deploy:
    ```bash
    wrangler deploy
    ```
 
-5. In your `.env`, set `WEBHOOK_ENDPOINT_TOKEN` to the same value you used in step 3.
+Only if a payment provider still calls an address without `key=` in it, from an
+older version: run `wrangler secret put WEBHOOK_ENDPOINT_TOKEN`, and set
+`WEBHOOK_ENDPOINT_TOKEN` to the same value and
+`WEBHOOK_ALLOW_GLOBAL_ENDPOINT_TOKEN=1` in the environment of your backend.
 
 ### How the proxy works
 
