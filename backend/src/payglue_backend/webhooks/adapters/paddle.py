@@ -285,7 +285,17 @@ class PaddlePaymentAdapter:
                 ),
             ),
             status="paid",
+            source_id=str(data.get("subscription_id") or "")
+            or self._one_time_id(data, price),
         )
+
+    @staticmethod
+    def _one_time_id(data: dict, price: dict) -> str | None:
+        """The transaction id, only when Paddle says that nothing renews: the
+        price is there with an empty billing cycle."""
+        if "billing_cycle" not in price or price["billing_cycle"] is not None:
+            return None
+        return str(data.get("id") or "") or None
 
     def _parse_subscription(
         self,
@@ -324,6 +334,7 @@ class PaddlePaymentAdapter:
                 ),
             ),
             status=data.get("status", "active"),
+            source_id=str(data.get("id") or "") or None,
         )
 
     def supports_event(self, event_type: str) -> bool:

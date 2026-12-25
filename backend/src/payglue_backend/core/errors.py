@@ -40,6 +40,14 @@ class AccessRunsUntilError(UnsupportedEventTypeError):
         self.end_payload = end_payload
 
 
+class AccessStillPaidError(UnsupportedEventTypeError):
+    """An ending that takes nothing away, because another running purchase of
+    the same member still pays for the access.
+
+    Skipped with its reason, so the event log says why the access stayed.
+    """
+
+
 class MissingCustomerIdentityError(PayGlueError):
     """Webhook event is missing customer identity fields."""
 

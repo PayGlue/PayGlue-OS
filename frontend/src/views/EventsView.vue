@@ -147,7 +147,7 @@ const filterChips = computed(() => {
 const filterNotes: Partial<Record<StatusFilter, string>> = {
   needs_you: 'PayGlue will not try these again by itself. Fix the cause, then replay.',
   retrying: 'PayGlue tries these again on its own. Nothing to do yet.',
-  skipped: 'These event types are not needed by PayGlue and are acknowledged on purpose.',
+  skipped: 'Nothing had to change in Ghost. Open an event to see why.',
   scheduled: 'Access that ends when a cancelled subscription runs out. PayGlue runs these on the day.',
   rejected: 'The signature or token did not match. Check the webhook secret on the provider\'s connection page.',
   test: 'Test purchases that did not reach Ghost. Nothing a reader paid for is missing.',

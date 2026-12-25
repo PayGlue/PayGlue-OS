@@ -17,7 +17,8 @@ The states, in the order they are decided:
 - delivered: processed, access reached Ghost.
 - skipped: deliberately not applied, with a reason. An event type PayGlue does
   not act on (Digistore24's on_rebill_cancelled and the other noted events), a
-  duplicate delivery, a cancellation that runs to the end of the paid period.
+  duplicate delivery, a cancellation that runs to the end of the paid period,
+  an ending while another purchase of the member still pays for the access.
 - scheduled: the end of a paid period, queued by period_ends.schedule() as a
   received event with a future next_attempt_at. Planned work for the nightly
   end_paid_periods job, not a retry and not a problem, even on the day it is

@@ -331,6 +331,8 @@ class Digistore24PaymentAdapter:
             ),
             status=self._status(raw_type, data),
             is_test=str(data.get("api_mode") or "").lower() == "test",
+            source_id=order_id,
+            ends_whole_source=False,
         )
 
     @staticmethod

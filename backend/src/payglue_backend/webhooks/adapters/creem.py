@@ -258,7 +258,27 @@ class CreemPaymentAdapter:
                 ),
             ),
             status="paid" if canonical_type == "order.paid" else obj.get("status", "active"),
+            source_id=self._source_id(event_type, obj, order, product),
+            names_whole_source=event_type.startswith("subscription."),
         )
+
+    @staticmethod
+    def _source_id(event_type: str, obj: dict, order: dict, product: object) -> str | None:
+        """subscription.* events are the subscription. A checkout names the one
+        it started, or carries only its order when nothing renews."""
+        if event_type.startswith("subscription."):
+            return str(obj.get("id") or "") or None
+        subscription = obj.get("subscription")
+        subscription_id = subscription.get("id") if isinstance(subscription, dict) else subscription
+        if subscription_id:
+            return str(subscription_id)
+        billing_type = product.get("billing_type") if isinstance(product, dict) else None
+        # Only what Creem itself calls a one-time purchase. A subscription
+        # stored under its order id would count as running for good.
+        kinds = {kind for kind in (order.get("type"), billing_type) if kind}
+        if kinds != {"onetime"}:
+            return None
+        return str(order.get("id") or "") or None
 
     def _resolve_email(self, customer: object, tenant_ctx: TenantContext) -> str:
         if isinstance(customer, dict):

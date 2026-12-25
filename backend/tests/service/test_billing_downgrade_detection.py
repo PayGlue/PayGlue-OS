@@ -44,7 +44,7 @@ def _switch_payload(email: str, product_id: str, billing_account_id: int, subscr
             "customer": {"id": "cust_1", "email": email},
             "product": {"id": product_id},
             "subscription": {"id": subscription_id},
-            "metadata": dashboard_checkout_metadata(billing_account_id),
+            "metadata": dashboard_checkout_metadata(billing_account_id, product_id=product_id),
         },
     }
 

@@ -405,6 +405,8 @@ class PayPalPaymentAdapter:
                 ),
             ),
             status=resource.get("status", "active").lower(),
+            source_id=str(resource.get("id") or "") or None,
+            names_whole_source=True,
         )
 
     def _parse_capture(

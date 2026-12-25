@@ -168,7 +168,7 @@ def test_checkout_for_lapsed_account_resumes_workspaces(webhook_settings) -> Non
             "customer": {"id": "cust_lapsed", "email": "lapsed@example.com"},
             "product": {"id": solo.creem_product_id},
             "subscription": {"id": "sub_new"},
-            "metadata": dashboard_checkout_metadata(account.id),
+            "metadata": dashboard_checkout_metadata(account.id, product_id=solo.creem_product_id),
         },
     }
 
