@@ -1,5 +1,7 @@
 # Local environment overrides
 .env
+.env.backup
+.env.new
 
 # MCP server config (contains API keys, never commit)
 .mcp.json

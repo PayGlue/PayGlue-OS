@@ -1,0 +1,38 @@
+# Serves the dashboard and passes everything meant for the backend on to it.
+# A path that belongs to the backend and is missing here would get the dashboard
+# as its answer, with status 200. For a webhook that means a lost purchase, so
+# the list has to match the proxy rules in vite.config.ts.
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES:private_ranges}
+		trusted_proxies_strict
+	}
+}
+
+:8080 {
+	@backend path_regexp ^(/(api|health|webhooks)(/|$)|/t/[^/]+/(api|webhooks)/|/(paywall|button|pricing-table)\.js$)
+	handle @backend {
+		reverse_proxy {$BACKEND_ADDRESS:web:8000} {
+			# One address, the real one. What a visitor writes into this
+			# header themselves must not get around the sign-in limit.
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	handle {
+		root * /srv
+		encode zstd gzip
+		header {
+			X-Frame-Options DENY
+			X-Content-Type-Options nosniff
+			Referrer-Policy strict-origin-when-cross-origin
+			Cache-Control "no-cache"
+		}
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}

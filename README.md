@@ -75,16 +75,19 @@ Self-hosting is free for up to three publications per installation. You need Doc
 ```bash
 git clone https://github.com/PayGlue/PayGlue-OS.git
 cd PayGlue-OS
-cp .env.example .env
-# One value has to be filled in before anything starts, the key that encrypts
-# stored provider credentials. .env tells you the command; it is one line.
-# Ports already in use? Set POSTGRES_HOST_PORT and friends in the same file.
-docker compose up -d postgres redis
-docker compose run --rm web python manage.py migrate
-docker compose up -d
+sh scripts/create-env.sh
+docker compose up -d --build
 ```
 
-Then open the dashboard at `http://localhost:5173`. On first run a setup of five short steps asks where PayGlue runs, creates your account, sets up email and connects your first publication (Ghost URL + Admin API key). After that, connect a provider and map your products to Ghost tiers.
+The script creates `.env` with keys of your own. Keep a copy of that file. Then open the dashboard at `http://localhost:5173`. On first run a setup of five short steps asks where PayGlue runs, creates your account, sets up email and connects your first publication (Ghost URL + Admin API key). After that, connect a provider and map your products to Ghost tiers.
+
+**On a server** with a domain that points to it, the second line changes and PayGlue gets its own certificate:
+
+```bash
+sh scripts/create-env.sh pay.your-domain.com --https
+```
+
+Leave out `--https` if you have a reverse proxy already and point it at port 5173. [SETUP.md](SETUP.md#on-a-server) has the details, including updates and backups. **Coming from version 1?** Read [Updating from version 1](SETUP.md#updating-from-version-1) first.
 
 <img width="1514" height="1474" alt="selfhost-onboarding" src="https://github.com/user-attachments/assets/ebb59614-9b61-46d7-b77b-8c63767e5fae" />
 
@@ -98,14 +101,14 @@ The complete walkthrough, including per-provider setup, outgoing mail, and recom
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | Vue 3 + TypeScript, Cloudflare Pages |
+| Frontend | Vue 3 + TypeScript, served by Caddy |
 | Backend | Django + Celery, Python 3.13+ |
 | Auth | Accounts kept by the installation |
 | Database | PostgreSQL |
 | Queue / Cache | Redis |
-| Public address | Any reverse proxy with HTTPS, or the Cloudflare Worker included here |
+| Public address | Caddy included, any reverse proxy with HTTPS, or the Cloudflare Worker |
 
-No hard dependency on any specific cloud provider. Docker Compose brings up everything locally.
+No hard dependency on any specific cloud provider. Docker Compose brings up everything, on your computer and on a server.
 
 </details>
 

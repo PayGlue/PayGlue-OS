@@ -3,12 +3,15 @@
 
 # Setup Guide
 
-Step-by-step instructions for connecting Ghost, payment providers, and deploying the Cloudflare Worker proxy.
+Step-by-step instructions for running PayGlue OS on your own server and for connecting Ghost and your payment providers.
 
 ---
 
 ## Contents
 
+- [On a server](#on-a-server)
+- [Updates and backups](#updates-and-backups)
+- [Updating from version 1](#updating-from-version-1)
 - [Signing in](#signing-in)
 - [Publications](#publications)
 - [Infrastructure overview](#infrastructure-overview)
@@ -16,6 +19,106 @@ Step-by-step instructions for connecting Ghost, payment providers, and deploying
 - [Polar](#polar)
 - [PayPal](#paypal)
 - [Cloudflare Worker proxy](#cloudflare-worker-proxy)
+
+---
+
+## On a server
+
+You need a server with Docker, 2 GB of memory for the build, and a domain or
+subdomain whose DNS entry points to it.
+
+```bash
+git clone https://github.com/PayGlue/PayGlue-OS.git
+cd PayGlue-OS
+sh scripts/create-env.sh pay.your-domain.com --https
+docker compose up -d --build
+```
+
+Open `https://pay.your-domain.com` right away and go through the setup. The first
+account created is the administrator, whoever creates it.
+
+One address serves everything: the dashboard, the API, the webhooks of your
+payment providers and the scripts your Ghost site loads. The database and the
+queue have no port on the server at all.
+
+### With your own reverse proxy
+
+Leave out `--https`. PayGlue then listens on `127.0.0.1:5173`, for that machine
+only. Send the whole domain there, without picking paths. For nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:5173;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+
+For Caddy, `reverse_proxy 127.0.0.1:5173` is all it takes. If the proxy runs on
+another machine, set `BIND_ADDRESS` in `.env` to the private address of this one.
+
+### Try it
+
+```bash
+curl https://pay.your-domain.com/health
+```
+
+answers with `"status": "ok"` when the database, the queue and the worker are
+running. If the answer is a web page, your proxy sends the request to something
+else, and webhooks would not arrive either.
+
+---
+
+## Updates and backups
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+The database is brought up to date on start. Make a backup first:
+
+```bash
+docker compose exec -T postgres pg_dump -U postgres ghost_glue > payglue.sql
+```
+
+A backup is only complete with your `.env`. It holds the key the stored
+credentials are encrypted with, and nobody can recover it for you.
+
+---
+
+## Updating from version 1
+
+The compose file of version 1 started development servers. That one is now
+`docker-compose.dev.yml`, and `docker-compose.yml` is made for real use. Your
+data stays where it is, as long as you update in the same folder.
+
+```bash
+docker compose exec -T postgres pg_dump -U postgres ghost_glue > payglue-v1.sql
+docker compose down
+git pull
+sh scripts/create-env.sh
+docker compose up -d --build
+```
+
+On a server, add your domain to the script as described above.
+
+What is different:
+
+- **Keys.** PayGlue does not start with a key everybody knows any more. Version 1
+  used one from the compose file if `CREDENTIAL_ENCRYPTION_KEY` was empty. The
+  script creates your own and tells you if you have to move stored credentials to
+  it. Everybody signs in again once.
+- **Ports.** Everything is on port 5173, and only this machine reaches it. Port
+  8000 is gone. If a reverse proxy or a webhook address points there, send it to
+  5173. The addresses themselves stay the same.
+- **The database is closed.** Version 1 opened the ports of Postgres and Redis on
+  every network interface, with a well known password. If your server was
+  reachable from the internet without a firewall in front of Docker, create new
+  API keys in Ghost and at your payment providers, and change your password.
+- **Accounts.** Installations with Supabase sign-in: see
+  [below](#coming-from-an-installation-with-supabase-sign-in).
 
 ---
 
@@ -123,7 +226,8 @@ you only cannot add one beyond the free three until it is renewed.
 
 ## Infrastructure overview
 
-PayGlue needs three things running before you connect any payment provider:
+The compose file brings everything along. To host the parts yourself, PayGlue
+needs these three:
 
 | Component | Purpose | Recommended options |
 |---|---|---|
@@ -131,7 +235,9 @@ PayGlue needs three things running before you connect any payment provider:
 | Redis | Celery task queue and cache | Upstash (free tier), Railway, self-hosted |
 | Backend host | Runs Django + Celery | Railway, Render, Fly.io, any VPS with Docker |
 
-For a fully local setup, `docker compose up` brings up PostgreSQL and Redis automatically.
+On such hosting, set the variables from the last section of `.env.example`. The
+dashboard is a static site (`npm run build` in `frontend`, with
+`VITE_API_BASE_URL` set to the address of the backend).
 
 ### Deployment tips
 
@@ -141,7 +247,7 @@ For a fully local setup, `docker compose up` brings up PostgreSQL and Redis auto
 
 **Fly.io** gives you more control over regions and is well-suited if you want your backend close to your Ghost instance geographically.
 
-**VPS (Hetzner, DigitalOcean, Contabo, etc.)** is the most private option. Run everything with Docker Compose. You manage updates and restarts yourself, but nothing runs on someone else's platform.
+**VPS (Hetzner, DigitalOcean, Contabo, etc.)** is the most private option. Run everything with Docker Compose, see [On a server](#on-a-server). You manage updates and restarts yourself, but nothing runs on someone else's platform.
 
 ---
 
@@ -153,8 +259,7 @@ For a fully local setup, `docker compose up` brings up PostgreSQL and Redis auto
 - Ghost Admin API key (created in Ghost Admin under Integrations)
 - The web address of that Ghost. PayGlue refuses `localhost` and every name that
   leads to a private address. If your Ghost runs in the same private network,
-  add its host name to `GHOST_PRIVATE_HOSTS`. The Ghost in `docker-compose.yml`
-  is already in there.
+  add its host name to `GHOST_PRIVATE_HOSTS`.
 
 ### Steps
 
@@ -220,8 +325,9 @@ PayGlue needs a small script tag in your Ghost theme's `<head>`. Go to **Setting
 
 ## Cloudflare Worker proxy
 
-Optional. Payment providers need a public address for your backend, and any
-reverse proxy with HTTPS gives them one. Put that address into
+Optional, and not needed with the compose file. If the backend is hosted apart from
+the dashboard, payment providers need a public address for it, and any reverse
+proxy with HTTPS gives them one. Put that address into
 `PUBLIC_API_BASE_URL` for the backend and `VITE_PUBLIC_API_BASE_URL` for the
 dashboard, so the webhook addresses it shows are the ones providers can reach.
 

@@ -79,7 +79,7 @@ Seed data refers to a minimal set of database records that puts the application 
 
 PayGlue does not ship a seed script in this repository. To populate your local environment:
 
-1. Start the backend with `docker compose up`
+1. Start everything with `make docker`, which uses `docker-compose.dev.yml`
 2. Use the dashboard UI to create a tenant and connect your local Ghost instance (see `SETUP.md`)
 3. Use the webhook smoke test in `README.md` to send a test event
 

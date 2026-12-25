@@ -33,6 +33,13 @@ if not _secret_key:
         raise RuntimeError(
             "DJANGO_SECRET_KEY environment variable is required and must not be empty."
         )
+# The placeholder from .env.example is public, and this key signs the sign-in
+# tokens. The compose file up to 1.x never read it, so it may still be there.
+if _secret_key.startswith("change-me") and not (DEBUG or _running_tests):
+    raise RuntimeError(
+        "DJANGO_SECRET_KEY is still the placeholder from .env.example. "
+        'Run "sh scripts/create-env.sh", or set a random value of your own.'
+    )
 SECRET_KEY = _secret_key
 
 
@@ -62,17 +69,18 @@ CSRF_TRUSTED_ORIGINS = [
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 
-# HTTPS-only concerns are enforced at the Cloudflare edge; behind the proxy
-# we only turn on the cookie-secure flags and emit HSTS in production (with
-# DEBUG off), so local http development still works. SECURE_SSL_REDIRECT is
-# left off deliberately -- the edge already redirects, and enabling it behind
-# the proxy risks redirect loops.
+# HTTPS-only concerns belong to the proxy in front. Behind it we only turn on the
+# cookie-secure flags and send HSTS (with DEBUG off), so http on localhost still
+# works. SECURE_SSL_REDIRECT is left off: the proxy redirects already, and
+# enabling it here as well risks redirect loops.
+#
+# HSTS covers this host and nothing else. Whoever runs PayGlue on their main
+# domain has other sites below it, and a browser that was told to include those
+# refuses them for a year if they have no certificate.
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 31536000  # 1 year
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-    SECURE_HSTS_PRELOAD = True
 
 # One list. This used to be split into SHARED_APPS and TENANT_APPS, the names
 # django-tenants uses to decide which app lives in the public schema and which
@@ -337,6 +345,14 @@ FIRESTORE_CREDENTIALS_COLLECTION = os.environ.get(
     "FIRESTORE_CREDENTIALS_COLLECTION", "tenant_provider_credentials"
 )
 CREDENTIAL_ENCRYPTION_KEY = os.environ.get("CREDENTIAL_ENCRYPTION_KEY", "")
+# What the compose file up to 1.x used when no key was set. It is public, so it
+# protects nothing. It may only be used to read old values, as the previous key.
+_PUBLIC_ENCRYPTION_KEY = "bWFzdGVya2V5Zm9ybG9jYWxkZXZlbG9wbWVudG9ubHk="
+if CREDENTIAL_ENCRYPTION_KEY == _PUBLIC_ENCRYPTION_KEY and not (DEBUG or _running_tests):
+    raise RuntimeError(
+        "CREDENTIAL_ENCRYPTION_KEY is the public key from the compose file of version 1. "
+        'Run "sh scripts/create-env.sh", it creates your own and keeps the old one for reading.'
+    )
 # Only set while the key is being changed: the old key(s), comma separated,
 # used for reading until rotate_credential_key has re-encrypted everything.
 CREDENTIAL_ENCRYPTION_KEY_PREVIOUS = [
