@@ -110,6 +110,9 @@ PayGlue needs four things running before you connect any payment provider:
 
 For a fully local setup, `docker compose up` brings up PostgreSQL and Redis automatically. You still need a JWT issuer for dashboard auth — Supabase free tier covers this without additional cost.
 
+Both can only be reached from the machine they run on. They have a well known password
+or none, so do not publish their ports on another address.
+
 ### Deployment tips
 
 **Railway** is the fastest path if you want everything managed: connect the repo, set environment variables, and Railway handles builds, restarts, and zero-downtime deploys. Add a Redis and Postgres service in the same project.

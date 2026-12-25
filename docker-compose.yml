@@ -2,6 +2,10 @@
 # or Redis does not need this file edited. An override file cannot fix it:
 # Compose appends port lists rather than replacing them, so a second entry ends
 # up beside the first and the clash remains.
+#
+# The databases and Redis have a well known password or none, so their ports are
+# open on this machine only. Docker sets its own firewall rules, a host firewall
+# such as ufw does not close a port that is published on every address.
 services:
   postgres:
     image: postgres:16-alpine
@@ -10,7 +14,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - ghost_glue_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -22,7 +26,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "${REDIS_HOST_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - ghost_glue_redis_data:/data
 
@@ -117,7 +121,7 @@ services:
       MYSQL_PASSWORD: ghost
     command: --default-authentication-plugin=mysql_native_password
     ports:
-      - "3307:3306"
+      - "127.0.0.1:3307:3306"
     volumes:
       - ghost_glue_ghost_mysql_data:/var/lib/mysql
     healthcheck:
