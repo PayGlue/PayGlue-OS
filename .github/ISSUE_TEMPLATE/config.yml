@@ -13,5 +13,5 @@ contact_links:
     url: mailto:team@payglue.io
     about: Questions about your own account, billing or a payment that did not go through are faster over email than in a public issue.
   - name: Documentation
-    url: https://docs.payglue.io
-    about: Setup guides and the provider walkthroughs.
+    url: https://docs.payglue.io/hc/en/collections/14-payglue-os
+    about: Setup, settings, editions and updates of your own installation.

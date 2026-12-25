@@ -6,7 +6,7 @@ import { computed } from 'vue'
 import AppShell from '../components/AppShell.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import { supportEmail } from '../lib/publicUrls'
-import { helpHref, ideasHref, repoHref, teamEmail } from '../lib/shellLinks'
+import { docsHref, helpHref, ideasHref, repoHref, teamEmail } from '../lib/shellLinks'
 import { useInstallationStore } from '../stores/installation'
 
 const contactEmail = supportEmail()
@@ -54,14 +54,14 @@ const TEXT = 'mt-1 max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-sl
           <div class="min-w-0 flex-1 basis-72">
             <h1 :class="HEADING">Find an answer</h1>
             <p :class="TEXT">
-              The documentation covers the setup of every payment provider, the Ghost connection, paywalls and buy buttons.
+              The documentation covers running PayGlue yourself: setup, settings, editions and updates, plus a guide for every payment provider.
               <template v-if="contactEmail">
                 Questions about this installation go to
                 <a class="font-medium text-indigo-600 underline underline-offset-2 dark:text-indigo-400" :href="`mailto:${contactEmail}`">{{ contactEmail }}</a>.
               </template>
             </p>
           </div>
-          <UiButton href="https://docs.payglue.io" target="_blank" rel="noopener">Open the docs</UiButton>
+          <UiButton :href="docsHref" target="_blank" rel="noopener">Open the docs</UiButton>
         </div>
       </section>
 

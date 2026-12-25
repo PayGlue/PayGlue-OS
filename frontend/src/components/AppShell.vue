@@ -14,7 +14,7 @@ import { usePageResetStore } from '../stores/pageReset'
 import { useInstallationStore } from '../stores/installation'
 import { checkHeaderScript, getDeliveryHealth, getGhostStripeStatus, getIntegrationConfig } from '../lib/api'
 import { providerCounts } from '../lib/deliveryHealth'
-import { statusHref } from '../lib/shellLinks'
+import { docsHref, statusHref } from '../lib/shellLinks'
 import { accountCardOpener } from '../lib/accountCard'
 import type { DeliveryHealthSummary } from '../types/api'
 import { useHeaderScriptStatus } from '../composables/useHeaderScriptStatus'
@@ -735,7 +735,7 @@ watch(
                 System Status
               </a>
               <a
-                href="https://docs.payglue.io"
+                :href="docsHref"
                 target="_blank"
                 rel="noopener"
                 class="flex items-center gap-3 px-4 py-2.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700"
@@ -1081,7 +1081,7 @@ watch(
               System Status
             </a>
             <a
-              href="https://docs.payglue.io"
+              :href="docsHref"
               target="_blank"
               rel="noopener"
               class="flex items-center gap-3 py-2 text-xs font-medium text-slate-200"

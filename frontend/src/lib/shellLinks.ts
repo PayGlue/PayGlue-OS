@@ -6,6 +6,8 @@
 export const repoHref = 'https://github.com/PayGlue/PayGlue-OS'
 export const releasesHref = `${repoHref}/releases`
 export const statusHref = ''
+/** The part of the docs written for people who run PayGlue themselves. */
+export const docsHref = 'https://docs.payglue.io/hc/en/collections/14-payglue-os'
 /** Questions go to people, ideas to the board everybody can vote on. */
 export const helpHref = 'https://hub.payglue.io/support'
 export const ideasHref = 'https://hub.payglue.io/?board=ideas'

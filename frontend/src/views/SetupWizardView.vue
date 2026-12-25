@@ -23,6 +23,7 @@ import FormField from '../components/ui/FormField.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import { formErrors, getSystem, saveSystem } from '../lib/api'
 import { bootstrapFirstAccount, installationNeedsSetup, markSetupFinished } from '../lib/authProvider'
+import { docsHref } from '../lib/shellLinks'
 import { useSessionStore } from '../stores/session'
 import type { MailPayload, NoticesPayload, PlacePayload, SystemState } from '../types/api'
 
@@ -241,7 +242,7 @@ const leave = (to: string | Record<string, string>) => router.replace(to)
               the
               <a href="https://payglue.io/blog" target="_blank" rel="noopener" class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">blog</a>,
               where we write about what shipped and what we reconsidered, and the
-              <a href="https://docs.payglue.io" target="_blank" rel="noopener" class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">documentation</a>.
+              <a :href="docsHref" target="_blank" rel="noopener" class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">documentation</a>.
             </p>
             <p class="mb-2">
               The code lives at

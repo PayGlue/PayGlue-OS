@@ -14,6 +14,7 @@ import AppShell from '../AppShell.vue'
 import { useSessionStore } from '../../stores/session'
 
 vi.mock('../../lib/shellLinks', () => ({
+  docsHref: 'https://docs.example.test/self-hosted',
   releasesHref: 'https://hub.example.test/releases',
   statusHref: 'https://hub.example.test/status',
 }))
@@ -68,7 +69,7 @@ describe('AppShell help menu', () => {
     expect(status.getAttribute('href')).toBe('https://hub.example.test/status')
 
     const docs = screen.getAllByRole('link', { name: /Documentation/ })[0]
-    expect(docs.getAttribute('href')).toBe('https://docs.payglue.io')
+    expect(docs.getAttribute('href')).toBe('https://docs.example.test/self-hosted')
   })
 
   it('opens external links in a new tab without leaking the referrer', async () => {
