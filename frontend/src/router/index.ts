@@ -311,9 +311,8 @@ const router = createRouter({
       component: PreferencesView,
       meta: { requiresAuth: true, requiresTenantMatch: true },
     },
-    // Catch-all. The private repo renders a 404 page here; OSS has no
-    // marketing pages, so an unknown path just goes back to the entry point
-    // (which itself redirects to login when unauthenticated). Must stay last.
+    // Catch-all: an unknown path goes back to the entry point, which itself
+    // redirects to login when unauthenticated. Must stay last.
     {
       path: '/:pathMatch(.*)*',
       redirect: { name: 'dashboard-entry' },

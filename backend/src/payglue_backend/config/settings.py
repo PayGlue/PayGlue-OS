@@ -1,11 +1,5 @@
 # Copyright (c) 2026 PayGlue by André Nünninghoff
 # Licensed under the Business Source License 1.1, see LICENSE.md
-#
-# HAND-MAINTAINED in the OSS repo (sync script BACKEND_NEVER_SYNC_PATHS).
-# Derived from the private settings.py minus everything the internal admin
-# console needs (Unfold, django.contrib.admin, sessions, OTP, templates,
-# staticfiles). When the private repo gains env vars or defaults, port them
-# here by hand as part of the next release.
 import json
 import os
 import sys
