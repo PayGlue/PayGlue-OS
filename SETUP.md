@@ -71,17 +71,21 @@ else, and webhooks would not arrive either.
 ### Webhooks on your own computer
 
 A payment provider cannot reach `localhost`. To test a real purchase before you
-have a server, open a tunnel to the backend of `docker-compose.dev.yml`, for
-example with [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/):
+have a server, open a tunnel, for example with
+[Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/):
 
 ```bash
-cloudflared tunnel --url http://localhost:8000
+cloudflared tunnel --url http://localhost:5173
 ```
 
 It prints an address like `https://some-words.trycloudflare.com`. Give the provider
 the webhook address from the dashboard, with the address of the tunnel in place of
 `http://localhost:5173`. The tunnel is public while it runs and gets a new address
 every time, so stop it when you are done testing.
+
+PayGlue enters the address at Gumroad and Digistore24 itself. Before you connect
+one of these two, set `PUBLIC_API_BASE_URL` in `.env` to the address of the tunnel
+and run `docker compose up -d`.
 
 ---
 
