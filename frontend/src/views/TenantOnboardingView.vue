@@ -94,7 +94,6 @@ const createOrg = async () => {
 
 // Step 2: Connect Ghost
 const ghostUrl = ref('')
-const contentKey = ref('')
 const adminKey = ref('')
 const isSavingGhost = ref(false)
 const ghostError = ref<string | null>(null)
@@ -102,7 +101,6 @@ const ghostSaved = ref(false)
 
 const canSaveGhost = computed(() =>
   ghostUrl.value.trim().startsWith('http') &&
-  contentKey.value.trim().length > 10 &&
   adminKey.value.trim().includes(':'),
 )
 
@@ -120,7 +118,6 @@ const saveGhost = async () => {
     })
     await setIntegrationCredentials(slug.value, idToken, 'cms', {
       api_base_url: ghostUrl.value.trim(),
-      content_api_key: contentKey.value.trim(),
       admin_api_key: adminKey.value.trim(),
     })
     localStorage.setItem(`payglue:ghost:${slug.value}`, JSON.stringify({ url: ghostUrl.value.trim() }))
@@ -326,22 +323,12 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
             <p class="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">Add custom integration</p>
             <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
               Click <strong>+ Add custom integration</strong>, name it <strong>PayGlue</strong>, and confirm.
-              You will see a <strong>Content API key</strong> and an <strong>Admin API key</strong>. Copy both.
+              Copy the <strong>Admin API key</strong>.
             </p>
           </div>
         </div>
 
         <div class="mt-6 space-y-3">
-          <div>
-            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Content API Key</label>
-            <input
-              v-model="contentKey"
-              type="text"
-              placeholder="acac4d839f6cfa04b907a04cf4..."
-              autocomplete="off"
-              class="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-3 font-mono text-sm bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100 placeholder-slate-400 placeholder:font-sans focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-            />
-          </div>
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Admin API Key</label>
             <input

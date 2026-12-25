@@ -8,12 +8,12 @@ If you discover a security vulnerability, please do **not** open a public GitHub
 
 You have two options:
 
-**Email** — send a report to [team@payglue.io](mailto:team@payglue.io) with:
+**Email**: send a report to [team@payglue.io](mailto:team@payglue.io) with:
 - A description of the vulnerability
 - Steps to reproduce
 - Potential impact
 
-**GitHub Security Advisory** — open a [private advisory](../../security/advisories/new) directly in this repository. This creates a private fork where we can collaborate on a fix before public disclosure.
+**GitHub Security Advisory**: open a [private advisory](../../security/advisories/new) directly in this repository. This creates a private fork where we can collaborate on a fix before public disclosure.
 
 We aim to respond within 24 hours and will keep you updated as we work on a fix.
 
@@ -25,7 +25,7 @@ We aim to respond within 24 hours and will keep you updated as we work on a fix.
 
 PayGlue uses a two-layer security model for inbound webhooks:
 
-**Layer 1 — URL endpoint token**
+**Layer 1: URL endpoint token**
 
 Each webhook URL contains a secret token:
 ```
@@ -38,7 +38,7 @@ Every publication has its own token, shown in the dashboard as part of the webho
 
 Older versions used one shared token for all publications. With this setting on, `WEBHOOK_ENDPOINT_TOKEN` is still accepted next to the publication's own token, for webhook addresses that were set up back then. A new installation can turn it off.
 
-**Layer 2 — Provider HMAC signature verification**
+**Layer 2: Provider HMAC signature verification**
 
 Every webhook payload is cryptographically verified against the payment provider's signature before any action is taken:
 

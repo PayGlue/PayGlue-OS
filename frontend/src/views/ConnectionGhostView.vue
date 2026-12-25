@@ -9,7 +9,7 @@ import { ApiHttpError, getGhostStripeStatus, getIntegrationConfig, runIntegratio
 import { useSessionStore } from '../stores/session'
 import type { IntegrationConfig, IntegrationHealthStatus } from '../types/api'
 
-const DOCS_URL = 'https://docs.payglue.io/setup/ghost'
+const DOCS_URL = 'https://docs.payglue.io/hc/ghost/connect'
 
 const session = useSessionStore()
 const loading = ref(false)

@@ -115,12 +115,16 @@ No hard dependency on any specific cloud provider. Docker Compose brings up ever
 <details>
 <summary><b>Webhook smoke test</b></summary>
 
+Take the webhook address from **Connections > Polar** in the dashboard.
+
 ```bash
-curl -i -X POST "http://localhost:8000/t/your-tenant/webhooks/polar/dev-token/" \
+curl -i -X POST "https://pay.your-domain.com/webhooks/polar?tenant=your-publication&key=your-key" \
   -H "Content-Type: application/json" \
   -d '{"type":"order.paid","data":{"customer":{"email":"test@example.com"}}}'
 # Expected: 202 Accepted
 ```
+
+The event is stored, and then refused because it is not signed. No member is created.
 
 </details>
 
@@ -136,7 +140,7 @@ Missing yours? [Open a discussion](https://github.com/PayGlue/PayGlue-OS/discuss
 
 ## 🔐 Security
 
-Two-layer model for inbound webhooks: a URL endpoint token for proxy authentication, plus per-provider cryptographic signature verification (for example HMAC-SHA256 for Polar, RSA-SHA256 for PayPal). Credentials are encrypted at rest (AES-256). Boring by design, this thing sits next to your revenue.
+Two-layer model for inbound webhooks: a URL endpoint token for proxy authentication, plus per-provider cryptographic signature verification (for example HMAC-SHA256 for Polar, RSA-SHA256 for PayPal). Credentials are encrypted at rest (AES-128-CBC with HMAC-SHA256). Boring by design, this thing sits next to your revenue.
 
 Full architecture and vulnerability disclosure process: [SECURITY.md](SECURITY.md)
 

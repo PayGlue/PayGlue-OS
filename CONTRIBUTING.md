@@ -1,6 +1,6 @@
 # Contributing to PayGlue-OS
 
-Thanks for your interest in contributing. Contributions of any kind are welcome — bug fixes, new payment provider adapters, documentation improvements, and tests.
+Thanks for your interest in contributing. Contributions of any kind are welcome: bug fixes, new payment provider adapters, documentation improvements, and tests.
 
 If you contribute and want to run PayGlue on your own Ghost site using our hosted infrastructure, reach out at [team@payglue.io](mailto:team@payglue.io). Contributors get a goodie.
 
@@ -48,7 +48,7 @@ In return, section 9 of the agreement commits the project to publishing every ve
 
 ## Pull request guidelines
 
-- One feature or fix per PR — keep changes focused
+- One feature or fix per PR, keep changes focused
 - Link the GitHub issue in the PR description (`Closes #123`)
 - Add or update tests when changing behavior
 - Update `SETUP.md` if your change affects the setup process
@@ -60,8 +60,8 @@ In return, section 9 of the agreement commits the project to publishing every ve
 
 Payment providers are implemented as adapters in `backend/src/payglue_backend/webhooks/adapters/`. Each adapter handles two things:
 
-1. **Signature verification** — cryptographically verify the incoming webhook payload against the provider's secret
-2. **Event mapping** — translate provider-specific event types into PayGlue's internal event format (`order.paid`, `subscription.created`, etc.)
+1. **Signature verification**: cryptographically verify the incoming webhook payload against the provider's secret
+2. **Event mapping**: translate provider-specific event types into PayGlue's internal event format (`order.paid`, `subscription.created`, etc.)
 
 The Polar adapter (`adapters/polar.py`) is the cleanest reference to follow. Each adapter is registered in `webhooks/wiring.py`.
 
@@ -75,7 +75,7 @@ A new provider PR should include:
 
 ## Seed data
 
-Seed data refers to a minimal set of database records that puts the application into a working state for local development and testing — for example, a tenant, a connected Ghost site, a product mapping, and a test webhook event.
+Seed data refers to a minimal set of database records that puts the application into a working state for local development and testing, for example, a tenant, a connected Ghost site, a product mapping, and a test webhook event.
 
 PayGlue does not ship a seed script in this repository. To populate your local environment:
 
@@ -83,7 +83,7 @@ PayGlue does not ship a seed script in this repository. To populate your local e
 2. Use the dashboard UI to create a tenant and connect your local Ghost instance (see `SETUP.md`)
 3. Use the webhook smoke test in `README.md` to send a test event
 
-If you are writing tests, the backend test suite uses Django's test client and creates fixtures inline — see `backend/tests/` for examples.
+If you are writing tests, the backend test suite uses Django's test client and creates fixtures inline, see `backend/tests/` for examples.
 
 ---
 
@@ -91,4 +91,4 @@ If you are writing tests, the backend test suite uses Django's test client and c
 
 - Python: follow the existing style; run `ruff check .` before pushing
 - TypeScript/Vue: run `npm run lint` in the `frontend/` directory
-- No new comments explaining what code does — only add comments for non-obvious constraints or workarounds
+- No new comments explaining what code does. Only add comments for non-obvious constraints or workarounds

@@ -224,8 +224,8 @@ and stays at one. If your server is reached under such an address, set
 ### What leaves your server
 
 - **Without a licence**, nothing is sent to us.
-- **With a licence**, `license.payglue.io` is asked when the end date is reached
-  and before another publication is added. It gets the key and a random
+- **With a licence**, `license.payglue.io` is asked when the end date is reached,
+  before another publication is added and when somebody opens **Editions**. It gets the key and a random
   installation id. Buying also sends the edition and the address of your
   dashboard, so the checkout can bring you back. Moving a key from another
   installation also sends the email address it was bought with.
@@ -280,13 +280,13 @@ dashboard is a static site (`npm run build` in `frontend`, with
 
 1. In Ghost Admin, go to **Settings > Integrations > Add custom integration**
 2. Give it a name (e.g. "PayGlue") and copy the **Admin API key**
-3. In the PayGlue dashboard, open **Settings > Ghost Connection**
+3. In the PayGlue dashboard, open **Connections > Ghost CMS**
 4. Enter your Ghost site URL (e.g. `https://yourblog.com`) and the Admin API key
-5. Click **Verify** — PayGlue checks that the PayGlue script tag is present in your Ghost theme
+5. Save, then click **Run health check**. PayGlue checks that it can reach your Ghost site with the key
 
 ### Install the header script
 
-PayGlue needs a small script tag in your Ghost theme's `<head>`. Go to **Settings > Installation** in the PayGlue dashboard to get your snippet, then add it to your Ghost theme via **Ghost Admin > Settings > Code injection > Site header**.
+PayGlue needs a small script tag in your Ghost theme's `<head>`. Go to **Features > Header Script** in the PayGlue dashboard to get your snippet, then add it to your Ghost theme via **Ghost Admin > Settings > Code injection > Site header**.
 
 ---
 
@@ -308,7 +308,7 @@ PayGlue needs a small script tag in your Ghost theme's `<head>`. Go to **Setting
    - Copy the **webhook secret**
 3. In the PayGlue dashboard, open **Connections > Polar**
 4. Enter your API token and webhook secret, then save
-5. Go to **Mappings** and map each Polar product to a Ghost membership tier
+5. Go to **Analytics > Product Mapping** and map each Polar product to a Ghost membership tier
 
 ---
 
@@ -327,14 +327,14 @@ PayGlue needs a small script tag in your Ghost theme's `<head>`. Go to **Setting
    - Copy the **Client ID** and **Client Secret**
 3. In the PayGlue dashboard, open **Connections > PayPal**
 4. Enter your Client ID and Client Secret, then save
-5. PayGlue generates a webhook URL — copy it
+5. PayGlue generates a webhook URL. Copy it
 6. Back in the PayPal developer dashboard, go to your app and add the webhook URL
    - Events to enable: `BILLING.SUBSCRIPTION.ACTIVATED`, `BILLING.SUBSCRIPTION.CANCELLED`, `BILLING.SUBSCRIPTION.EXPIRED`
    - Copy the **Webhook ID** shown after saving
 7. Enter the Webhook ID in the PayGlue dashboard and save
-8. Go to **Mappings** and map each PayPal subscription plan to a Ghost membership tier
+8. Go to **Analytics > Product Mapping** and map each PayPal subscription plan to a Ghost membership tier
 
-> Customers must have a PayPal account to subscribe. PayPal is a payment processor, not a product platform — buyers complete checkout at `paypal.com` and are redirected back afterward.
+> Customers must have a PayPal account to subscribe. PayPal is a payment processor, not a product platform. Buyers complete checkout at `paypal.com` and are redirected back afterward.
 
 ---
 
