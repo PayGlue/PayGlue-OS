@@ -25,6 +25,7 @@ from payglue_backend.authn.invitations import normalize_email
 from payglue_backend.authn.lifecycle_emails import _send_branded
 from payglue_backend.authn.views import HasUserProfile
 from payglue_backend.http.throttling import DynamicScopedRateThrottle
+from payglue_backend.installation import system
 from payglue_backend.tenants.models import UserProfile
 
 logger = logging.getLogger(__name__)
@@ -62,7 +63,13 @@ class LocalAuthStatusView(APIView):
 
     def get(self, request: Request) -> Response:
         del request
-        return Response({"needs_setup": not local_identity.installation_has_users()})
+        return Response(
+            {
+                "needs_setup": not local_identity.installation_has_users(),
+                # The account exists, but the setup was left halfway through.
+                "setup_finished": local_identity.setup_is_finished(),
+            }
+        )
 
 
 class _CredentialsSerializer(Serializer):
@@ -117,13 +124,25 @@ class LocalBootstrapView(APIView):
         email = serializer.validated_data["email"]
         password = serializer.validated_data["password"]
 
+        # The first step of the setup comes before anybody can be signed in, so
+        # it is saved together with the account, or not at all.
+        place = None
+        if request.data.get("place") is not None:
+            try:
+                place = system.checked_place(dict(request.data["place"]))
+            except (system.Invalid, TypeError, ValueError) as exc:
+                return Response(
+                    {"detail": str(exc) if isinstance(exc, system.Invalid) else "Invalid address."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         try:
             _validated_password(password, email)
         except DjangoValidationError as exc:
             return Response({"password": list(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            profile = local_identity.bootstrap_first_user(email, password)
+            profile = local_identity.bootstrap_first_user(email, password, place)
         except local_identity.LocalAuthError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         except IntegrityError:
@@ -231,7 +250,8 @@ class LocalPasswordResetRequestView(APIView):
             # it: the installation never got told its own address.
             body += (
                 "No link could be included because this installation does not "
-                "know its own address. Set PUBLIC_APP_BASE_URL and ask again.\n\n"
+                "know its own address. Enter it under Settings, System, or set "
+                "PUBLIC_APP_BASE_URL, and ask again.\n\n"
             )
         body += "If that was not you, nothing has changed and you can ignore this."
 

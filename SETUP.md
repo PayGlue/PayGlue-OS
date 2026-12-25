@@ -21,14 +21,26 @@ Step-by-step instructions for connecting Ghost, payment providers, and deploying
 
 ## Signing in
 
-Accounts live in your installation, there is nothing to sign up for anywhere
-else. The first time you open the dashboard it asks you to create an account,
-and that screen closes for good the moment one exists.
+The first time you open the dashboard, a short setup takes you through five
+steps:
 
-The check for that is a count of the rows in your database, not a flag the
-browser sends. An installation that faces the internet with an open
-registration endpoint is the easiest way there is to lose it, so there is no way
-to reopen that screen short of emptying the table yourself.
+1. **Where PayGlue runs**: on your own computer to try it out, or on a server,
+   and the address of the dashboard. Links in mails point there.
+2. **Your account.** Accounts live in your installation, there is nothing to sign
+   up for anywhere else. The first account is the administrator.
+3. **Email**: SMTP, Resend or Brevo, with a test mail. Or later.
+4. **Notices**: who hears about problems, and whether a daily summary goes out.
+5. **Your first publication**: its name, the address of your Ghost and an Admin
+   API key. You can skip this one.
+
+If you close the page, it goes on where you stopped. Everything except the
+account can be changed later under **Settings > System**.
+
+Creating the first account closes for good the moment one exists. The check for
+that is a count of the rows in your database, not a flag the browser sends. An
+installation that faces the internet with an open registration endpoint is the
+easiest way there is to lose it, so there is no way to reopen that step short of
+emptying the table yourself.
 
 Everyone after the first person arrives by invitation: they get an email with a
 link to set their password.
@@ -36,20 +48,25 @@ link to set their password.
 ### Outgoing mail
 
 Invitations, password links, alerts about failed deliveries, and the codes that
-confirm a change of ownership or a deleted account all go out by email. Set these in `.env`:
+confirm a change of ownership or a deleted account all go out by email. Your
+readers never get mail from PayGlue, Ghost sends theirs.
 
-```bash
-RESEND_API_KEY=your-key
-DEFAULT_FROM_EMAIL=PayGlue <team@your-domain.example>
-PUBLIC_APP_BASE_URL=https://payglue.your-domain.example
-```
+The setup asks how to send it, and **Settings > System** changes it later. The
+password or API key is stored encrypted. Many hosting providers block outgoing
+SMTP. Resend and Brevo use HTTPS and work there too.
 
-`PUBLIC_APP_BASE_URL` is where the dashboard is reachable. Links in mails point
-there, and without it no invitation is sent.
+If you keep your configuration in the environment, `.env.example` lists the
+variables. What is saved in the dashboard wins over them. To try things out
+without a mail account, set
+`EMAIL_BACKEND=payglue_backend.core.console_email.PlainConsoleEmailBackend`.
+Mails then show up in the log, links included: `docker compose logs web celery`.
 
-To try things out without a mail account, set
-`EMAIL_BACKEND=payglue_backend.core.console_email.PlainConsoleEmailBackend`. Mails then show
-up in the log, links included: `docker compose logs web`.
+### Nightly jobs and the daily summary
+
+The worker in the compose file runs them: it is started with `--beat`. Only one
+worker may be, otherwise they run twice. If you have a scheduler of your own,
+leave `--beat` out and run `python manage.py run_nightly_jobs` from there once a
+night. The daily summary needs `--beat`.
 
 Without working mail, a forgotten password can still be replaced on the server:
 
@@ -134,6 +151,8 @@ For a fully local setup, `docker compose up` brings up PostgreSQL and Redis auto
 
 - A self-hosted Ghost instance (any version)
 - Ghost Admin API key (created in Ghost Admin under Integrations)
+- The web address of that Ghost. PayGlue refuses `localhost` and private IP
+  addresses.
 
 ### Steps
 

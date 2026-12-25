@@ -118,10 +118,12 @@ class TestStatus:
         client = Client()
         assert client.get("/api/v1/auth/local/status").json() == {
             "needs_setup": True,
+            "setup_finished": False,
         }
         _bootstrap(client)
         assert client.get("/api/v1/auth/local/status").json() == {
             "needs_setup": False,
+            "setup_finished": False,
         }
 
 

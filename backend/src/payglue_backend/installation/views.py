@@ -1,9 +1,10 @@
 # Copyright (c) 2026 PayGlue by André Nünninghoff
 # Licensed under the Business Source License 1.1, see LICENSE.md
+import logging
 import re
 from urllib.parse import urlsplit
 
-from django.conf import settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -11,11 +12,14 @@ from rest_framework.views import APIView
 
 from payglue_backend import __version__
 from payglue_backend.authn.authentication import SupabaseBearerAuthentication
+from payglue_backend.authn.lifecycle_emails import send_test_mail
 from payglue_backend.core.public_urls import app_base, app_host
-from payglue_backend.installation import licence, updates
+from payglue_backend.installation import config, licence, mail, system, updates
 from payglue_backend.installation.models import Installation
 from payglue_backend.tenants.models import Tenant, TenantMembership, UserProfile
 from payglue_backend.tenants.views import HasUserProfile
+
+logger = logging.getLogger(__name__)
 
 _KEY = re.compile(r"[A-Z0-9]{5}(-[A-Z0-9]{5}){4}")
 _EMAIL = re.compile(r"[^\s@]{1,64}@[^\s@]{1,250}")
@@ -25,8 +29,9 @@ _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 
 def runs_locally() -> bool:
     """A local installation is for trying things out and gets no offer to buy."""
-    if settings.INSTALLATION_MODE in ("local", "server"):
-        return settings.INSTALLATION_MODE == "local"
+    mode = config.mode()
+    if mode in ("local", "server"):
+        return mode == "local"
     host = app_host()
     return host in _LOCAL_HOSTS or host.endswith(".localhost")
 
@@ -223,7 +228,8 @@ class LicenceCheckoutView(_LicenceAPIView):
         base = app_base()
         if urlsplit(base).scheme not in ("http", "https"):
             return Response(
-                {"detail": "Set PUBLIC_APP_BASE_URL first, so the checkout can send you back here."},
+                {"detail": "Enter the address of this dashboard under Settings, System first, "
+                    "so the checkout can send you back here."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         url = licence.start_checkout(Installation.load(), plan, billing, f"{base}/editions")
@@ -251,3 +257,68 @@ class LicencePortalView(_LicenceAPIView):
         if not can_manage(request.user_profile):
             return _not_yours()
         return Response({"url": licence.billing_portal(Installation.load())})
+
+
+class SystemView(_InstallationAPIView):
+    """Address, mail and notices. Only for the account that runs the installation."""
+
+    throttle_scope = "installation_system"
+
+    def handle_exception(self, exc: Exception) -> Response:
+        if isinstance(exc, system.Invalid):
+            return Response({exc.field: [str(exc)]}, status=status.HTTP_400_BAD_REQUEST)
+        return super().handle_exception(exc)
+
+    def get(self, request: Request) -> Response:
+        if not can_manage(request.user_profile):
+            return _not_yours()
+        return Response(system.describe(Installation.load()))
+
+    def patch(self, request: Request) -> Response:
+        """Any of the parts. Each is checked as a whole before it is written."""
+        if not can_manage(request.user_profile):
+            return _not_yours()
+        row = Installation.load()
+        for part in ("place", "mail", "notices"):
+            data = request.data.get(part)
+            if data is None:
+                continue
+            if not isinstance(data, dict):
+                return Response({part: ["Must be an object."]}, status=status.HTTP_400_BAD_REQUEST)
+            if part == "mail":
+                system.save_mail(row, system.checked_mail(data, row))
+            else:
+                check = system.checked_place if part == "place" else system.checked_notices
+                for field, value in check(data).items():
+                    setattr(row, field, value)
+        if request.data.get("setup_finished") is True and row.setup_finished_at is None:
+            row.setup_finished_at = timezone.now()
+        row.save()
+        return Response(system.describe(row))
+
+
+class TestMailView(SystemView):
+    """Sends one mail with the settings from the form, saved or not.
+
+    Only ever to the address of the account that asks, so this is no way to
+    write to anybody else.
+    """
+
+    throttle_scope = "installation_test_mail"
+    http_method_names = ["post", "options"]
+
+    def post(self, request: Request) -> Response:
+        profile: UserProfile = request.user_profile
+        if not can_manage(profile):
+            return _not_yours()
+        how = system.checked_mail(request.data, Installation.load())
+        if how.service == Installation.MailService.LOG:
+            raise system.Invalid("service", "Pick a mail service first.")
+        try:
+            send_test_mail(profile.email, how)
+        except Exception as exc:
+            logger.warning("test mail could not be sent: %s", type(exc).__name__, exc_info=True)
+            return Response(
+                {"detail": mail.explain(exc, how)}, status=status.HTTP_502_BAD_GATEWAY
+            )
+        return Response({"sent_to": profile.email})

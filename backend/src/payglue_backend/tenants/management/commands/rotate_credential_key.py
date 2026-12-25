@@ -27,6 +27,7 @@ ENCRYPTED_FIELDS = [
     (TenantProviderCredential, "credentials_enc"),
     (NewsletterRouting, "ghost_admin_api_key_enc"),
     (Installation, "licence_key_enc"),
+    (Installation, "mail_secret_enc"),
 ]
 
 

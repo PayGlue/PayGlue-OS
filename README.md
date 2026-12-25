@@ -84,7 +84,7 @@ docker compose run --rm web python manage.py migrate
 docker compose up -d
 ```
 
-Then open the dashboard at `http://localhost:5173`. On first run it walks you through creating your account and your first publication, then asks for your Ghost site (URL + Admin API key). After that, connect a provider and map your products to Ghost tiers.
+Then open the dashboard at `http://localhost:5173`. On first run a setup of five short steps asks where PayGlue runs, creates your account, sets up email and connects your first publication (Ghost URL + Admin API key). After that, connect a provider and map your products to Ghost tiers.
 
 <img width="1514" height="1474" alt="selfhost-onboarding" src="https://github.com/user-attachments/assets/ebb59614-9b61-46d7-b77b-8c63767e5fae" />
 

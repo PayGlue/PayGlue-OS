@@ -47,7 +47,7 @@ services:
       PUBLIC_APP_BASE_URL: ${PUBLIC_APP_BASE_URL:-http://localhost:5173}
       PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
       INSTALLATION_MODE: ${INSTALLATION_MODE:-}
-      # Outgoing mail: invitations, password links, confirmation codes, alerts.
+      # Outgoing mail. What is saved in the dashboard wins over these.
       EMAIL_BACKEND: ${EMAIL_BACKEND:-payglue_backend.core.email_backend.ResendAPIEmailBackend}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue <noreply@localhost>}
@@ -83,7 +83,9 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    command: celery -A payglue_backend.config worker --loglevel=info
+    # --beat also runs the nightly jobs and the daily summary. Only one worker
+    # may have it, otherwise they run twice.
+    command: celery -A payglue_backend.config worker --beat --schedule=/tmp/celerybeat-schedule --loglevel=info
     volumes:
       - ./backend:/app
     environment:
@@ -100,7 +102,7 @@ services:
       PUBLIC_APP_BASE_URL: ${PUBLIC_APP_BASE_URL:-http://localhost:5173}
       PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
       INSTALLATION_MODE: ${INSTALLATION_MODE:-}
-      # Outgoing mail: invitations, password links, confirmation codes, alerts.
+      # Outgoing mail. What is saved in the dashboard wins over these.
       EMAIL_BACKEND: ${EMAIL_BACKEND:-payglue_backend.core.email_backend.ResendAPIEmailBackend}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue <noreply@localhost>}

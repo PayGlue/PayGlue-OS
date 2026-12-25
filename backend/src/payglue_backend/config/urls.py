@@ -75,6 +75,8 @@ from payglue_backend.installation.views import (
     LicencePortalView,
     LicenceView,
     ReleasesView,
+    SystemView,
+    TestMailView,
 )
 
 
@@ -103,6 +105,12 @@ urlpatterns = [
     ),
     path("api/v1/installation", InstallationView.as_view(), name="installation"),
     path("api/v1/installation/releases", ReleasesView.as_view(), name="installation-releases"),
+    path("api/v1/installation/system", SystemView.as_view(), name="installation-system"),
+    path(
+        "api/v1/installation/system/test-mail",
+        TestMailView.as_view(),
+        name="installation-test-mail",
+    ),
     path("api/v1/installation/licence", LicenceView.as_view(), name="installation-licence"),
     path(
         "api/v1/installation/licence/checkout",

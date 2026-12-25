@@ -404,6 +404,8 @@ REST_FRAMEWORK = {
         ),
         # Both ask a server outside this installation.
         "licence": os.environ.get("DRF_THROTTLE_LICENCE", "60/minute"),
+        "installation_system": os.environ.get("DRF_THROTTLE_INSTALLATION_SYSTEM", "60/minute"),
+        "installation_test_mail": os.environ.get("DRF_THROTTLE_INSTALLATION_TEST_MAIL", "5/minute"),
         "update_check": os.environ.get("DRF_THROTTLE_UPDATE_CHECK", "20/minute"),
     },
 }

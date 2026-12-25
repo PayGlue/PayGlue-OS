@@ -10,12 +10,12 @@ import html as _html
 import logging
 from string import Template
 
-from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 
 from payglue_backend.authn import mail_markup
 from payglue_backend.tenants.models import LifecycleEmailTemplate
 from payglue_backend.core.public_urls import app_url
+from payglue_backend.installation import config, mail
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +79,7 @@ def _send_branded(
     recipients: list[str],
     reply_to: list[str] | None = None,
     from_email: str | None = None,
+    using: "mail.MailSettings | None" = None,
 ) -> None:
     """Branded HTML part attached; plain text stays the fallback.
 
@@ -87,12 +88,15 @@ def _send_branded(
     answers us instead of the customer who wrote in. The Resend backend
     forwards the header and its staging redirect leaves it alone.
 
+    `using` sends with other mail settings than the saved ones, for the test
+    mail of a form that has not been saved yet.
+
     `from_email` lets pure system notices come from noreply@ instead of the
     default team@, which invites replies (see SYSTEM_NOTICE_FROM_EMAIL).
 
     Blank recipients are dropped, and with none left this does nothing. Every
-    internal notice addresses settings.INTERNAL_ADMIN_EMAIL, which is empty
-    unless an installation configures it (PG-239), and handing the mail API an
+    internal notice goes to config.notice_email(), which is empty unless an
+    installation configures it, and handing the mail API an
     empty address would turn "nobody wants these notices" into a logged error
     on every run.
     """
@@ -102,17 +106,27 @@ def _send_branded(
     message = EmailMultiAlternatives(
         subject,
         mail_markup.to_text(body),
-        from_email or settings.DEFAULT_FROM_EMAIL,
+        from_email or (using.sender if using else mail.sender()),
         recipients,
         reply_to=reply_to or None,
     )
     message.attach_alternative(_render_branded_email(subject, body), "text/html")
-    message.send()
+    mail.deliver(message, using)
 
 
 # The closing every customer-facing email ends with. Kept in one place so the
 # texts below can't drift apart.
 _SIGN_OFF = "__\nCheers,\nPayGlue - Team"
+
+
+def send_test_mail(recipient: str, using: mail.MailSettings) -> None:
+    _send_branded(
+        "Mail from PayGlue works",
+        "Hi,\n\nthis is the test mail you asked for. PayGlue can send invitations, "
+        "password links and notices.\n\n" + _SIGN_OFF,
+        [recipient],
+        using=using,
+    )
 
 
 def _send_templated(
@@ -364,7 +378,7 @@ def send_delivery_escalation_notice(*, tenant_slug: str, owner_email: str, state
     sent at the same time as it: the operator gets one line to decide whether
     to ask the creator how things are going. Silent when no internal address
     is configured. Fail-safe."""
-    recipient = getattr(settings, "INTERNAL_ADMIN_EMAIL", "")
+    recipient = config.notice_email()
     if not recipient:
         return False
     from payglue_backend.webhooks.delivery_alerts import provider_display_name

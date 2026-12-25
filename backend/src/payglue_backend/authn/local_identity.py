@@ -32,7 +32,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from payglue_backend.authn.invitations import normalize_email
-from payglue_backend.tenants.models import UserProfile
+from payglue_backend.core.public_urls import app_base
+from payglue_backend.tenants.models import Tenant, UserProfile
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +138,17 @@ def installation_has_users() -> bool:
     return UserProfile.objects.exists()
 
 
+def setup_is_finished() -> bool:
+    """Whether the setup has nothing left to ask. A publication settles it too:
+    whoever has one is past the setup, however they got there."""
+    from payglue_backend.installation.models import Installation
+
+    return (
+        Installation.objects.filter(setup_finished_at__isnull=False).exists()
+        or Tenant.objects.exists()
+    )
+
+
 def create_user(email: str, password: str, *, first_account: bool = False) -> UserProfile:
     """Creates a local account. Does NOT decide whether one may be created.
 
@@ -153,14 +165,17 @@ def create_user(email: str, password: str, *, first_account: bool = False) -> Us
     return profile
 
 
-def bootstrap_first_user(email: str, password: str) -> UserProfile:
+def bootstrap_first_user(
+    email: str, password: str, place: dict[str, str] | None = None
+) -> UserProfile:
     """Creates the first account on an installation that has none.
 
     The check is the whole security of the setup wizard, which is why it is
     here and not in the interface. An installation that is reachable from the
     internet and has an open registration endpoint is the easiest way there is
     to lose it, so the second caller of this gets nothing: once a single
-    UserProfile exists, this raises, permanently.
+    UserProfile exists, this raises, permanently. `place` is the first step of
+    the setup and is written in the same transaction.
     """
     with transaction.atomic():
         # The read is only the fast path, and on its own it is a race: two
@@ -171,7 +186,14 @@ def bootstrap_first_user(email: str, password: str) -> UserProfile:
         # latecomer gets.
         if installation_has_users():
             raise LocalAuthError("This installation already has an account.")
-        return create_user(email, password, first_account=True)
+        profile = create_user(email, password, first_account=True)
+        if place:
+            from payglue_backend.installation.models import Installation
+
+            row = Installation.load()
+            row.mode, row.address = place["mode"], place["address"]
+            row.save(update_fields=["mode", "address", "updated_at"])
+        return profile
 
 
 class _ProfileTokenGenerator(PasswordResetTokenGenerator):
@@ -224,7 +246,7 @@ def profile_from_reset_identifier(identifier: str) -> UserProfile | None:
 def password_link(profile: UserProfile) -> str:
     """The address where this account sets a new password, or "" while the
     installation does not know its own address."""
-    base_url = getattr(settings, "PUBLIC_APP_BASE_URL", "")
+    base_url = app_base()
     if not base_url:
         return ""
     return f"{base_url}/auth/reset?id={reset_identifier(profile)}&token={make_reset_token(profile)}"
@@ -240,9 +262,10 @@ def invite_user(email: str, *, invited_by: str, tenant_slug: str) -> UserProfile
     """
     from payglue_backend.authn.lifecycle_emails import _SIGN_OFF, _send_branded
 
-    if not getattr(settings, "PUBLIC_APP_BASE_URL", ""):
+    if not app_base():
         raise InviteError(
-            "Invitations need a link to this dashboard. Set PUBLIC_APP_BASE_URL first."
+            "Invitations need a link to this dashboard. Enter its address under "
+            "Settings, System, or set PUBLIC_APP_BASE_URL."
         )
     with transaction.atomic():
         profile = create_user(email, secrets.token_urlsafe(32))
