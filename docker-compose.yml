@@ -1,20 +1,53 @@
-# Host ports come from the environment so a machine that already runs Postgres
-# or Redis does not need this file edited. An override file cannot fix it:
-# Compose appends port lists rather than replacing them, so a second entry ends
-# up beside the first and the clash remains.
+# PayGlue OS, ready to run on your computer or on a server.
 #
-# The databases and Redis have a well known password or none, so their ports are
-# open on this machine only. Docker sets its own firewall rules, a host firewall
-# such as ufw does not close a port that is published on every address.
+#   sh scripts/create-env.sh                      on your own computer
+#   sh scripts/create-env.sh pay.your-domain.com  on a server
+#   docker compose up -d --build
+#
+# One address serves everything: the dashboard, the API, the webhooks and the
+# scripts your Ghost site loads. Database and queue are not reachable from
+# outside. To work on the code itself, use docker-compose.dev.yml.
+
+x-backend: &backend
+  build: ./backend
+  image: payglue-os-backend
+  restart: unless-stopped
+  environment: &backend-environment
+    DJANGO_SETTINGS_MODULE: payglue_backend.config.settings
+    DJANGO_DEBUG: "0"
+    DATABASE_URL: postgresql://postgres:postgres@postgres:5432/ghost_glue
+    CELERY_BROKER_URL: redis://redis:6379/0
+    CELERY_RESULT_BACKEND: redis://redis:6379/1
+    # Both are created by scripts/create-env.sh. The first signs sign-in tokens,
+    # the second encrypts the stored keys of Ghost and your payment providers.
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?run "sh scripts/create-env.sh" once, it adds what is missing in .env}
+    CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:?run "sh scripts/create-env.sh" once, it adds what is missing in .env}
+    CREDENTIAL_ENCRYPTION_KEY_PREVIOUS: ${CREDENTIAL_ENCRYPTION_KEY_PREVIOUS:-}
+    DJANGO_ALLOWED_HOSTS: web,localhost,127.0.0.1,${PAYGLUE_DOMAIN:-},${DJANGO_ALLOWED_HOSTS:-}
+    # Saved in the dashboard during the setup, which wins over these.
+    PUBLIC_APP_BASE_URL: ${PUBLIC_APP_BASE_URL:-}
+    PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
+    INSTALLATION_MODE: ${INSTALLATION_MODE:-}
+    EMAIL_BACKEND: ${EMAIL_BACKEND:-payglue_backend.core.email_backend.ResendAPIEmailBackend}
+    RESEND_API_KEY: ${RESEND_API_KEY:-}
+    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue OS <noreply@localhost>}
+    INTERNAL_ADMIN_EMAIL: ${INTERNAL_ADMIN_EMAIL:-}
+    # Ghost sites in the same private network, by exact host name.
+    GHOST_PRIVATE_HOSTS: ${GHOST_PRIVATE_HOSTS:-}
+    # Only for webhook addresses from an older version, which carry no key.
+    WEBHOOK_ENDPOINT_TOKEN: ${WEBHOOK_ENDPOINT_TOKEN:-}
+    WEBHOOK_ALLOW_GLOBAL_ENDPOINT_TOKEN: ${WEBHOOK_ALLOW_GLOBAL_ENDPOINT_TOKEN:-0}
+    HOME: /tmp
+
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ghost_glue
       POSTGRES_USER: postgres
+      # Only reachable for the containers of this file.
       POSTGRES_PASSWORD: postgres
-    ports:
-      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - ghost_glue_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -25,136 +58,70 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
+    restart: unless-stopped
     volumes:
       - ghost_glue_redis_data:/data
 
   web:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
-    ports:
-      - "${BACKEND_HOST_PORT:-8000}:8000"
-    environment:
-      DJANGO_SETTINGS_MODULE: payglue_backend.config.settings
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/ghost_glue
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
-      DJANGO_DEBUG: "1"
-      # Accounts kept by this installation, so a fresh clone has a way to sign
-      # in without signing up anywhere else. Set it to 0 and configure a hosted
-      # identity provider below if you want magic links, social sign-in or
-      # authenticator apps.
-      LOCAL_AUTH_ENABLED: ${LOCAL_AUTH_ENABLED:-1}
-      SUPABASE_URL: ${SUPABASE_URL:-}
-      SUPABASE_JWKS_URL: ${SUPABASE_JWKS_URL:-}
-      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-bWFzdGVya2V5Zm9ybG9jYWxkZXZlbG9wbWVudG9ubHk=}
-      # The Ghost from this file. Every other private address is refused.
-      GHOST_PRIVATE_HOSTS: ${GHOST_PRIVATE_HOSTS:-ghost}
-      HOME: /tmp
-    volumes:
-      - ./backend:/app
+    <<: *backend
+    # Brings the database up to date first, so an update needs no extra step.
+    # One process with threads: the limits on sign-in attempts are counted in
+    # memory, a second process would count its own.
+    command: >-
+      sh -c "python manage.py migrate --noinput &&
+      exec gunicorn payglue_backend.config.wsgi:application --bind 0.0.0.0:8000 --workers 1 --threads 8 --timeout 120"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_started
-
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    command: npm run dev -- --host 0.0.0.0 --port 5173
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-    ports:
-      - "${FRONTEND_HOST_PORT:-5173}:5173"
-    environment:
-      VITE_API_BASE_URL: ''
-      VITE_DEV_PROXY_TARGET: http://web:8000
-      VITE_SUPABASE_URL: ${SUPABASE_URL:-}
-      VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
-    depends_on:
-      web:
-        condition: service_started
-
-  celery:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    command: celery -A payglue_backend.config worker --loglevel=info
-    volumes:
-      - ./backend:/app
-    environment:
-      DJANGO_SETTINGS_MODULE: payglue_backend.config.settings
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/ghost_glue
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
-      DJANGO_DEBUG: "1"
-      # Accounts kept by this installation, so a fresh clone has a way to sign
-      # in without signing up anywhere else. Set it to 0 and configure a hosted
-      # identity provider below if you want magic links, social sign-in or
-      # authenticator apps.
-      LOCAL_AUTH_ENABLED: ${LOCAL_AUTH_ENABLED:-1}
-      SUPABASE_URL: ${SUPABASE_URL:-}
-      SUPABASE_JWKS_URL: ${SUPABASE_JWKS_URL:-}
-      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-bWFzdGVya2V5Zm9ybG9jYWxkZXZlbG9wbWVudG9ubHk=}
-      # The Ghost from this file. Every other private address is refused.
-      GHOST_PRIVATE_HOSTS: ${GHOST_PRIVATE_HOSTS:-ghost}
-      HOME: /tmp
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_started
-
-  ghost-db:
-    image: mysql:8.0
-    profiles: ["ghost"]
-    environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: ghost
-      MYSQL_USER: ghost
-      MYSQL_PASSWORD: ghost
-    command: --default-authentication-plugin=mysql_native_password
-    ports:
-      - "127.0.0.1:3307:3306"
-    volumes:
-      - ghost_glue_ghost_mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
-      interval: 8s
-      timeout: 5s
-      retries: 20
-
-  ghost:
-    image: ghost:5-alpine
-    profiles: ["ghost"]
-    depends_on:
-      ghost-db:
-        condition: service_healthy
-    ports:
-      - "2368:2368"
-    environment:
-      database__client: mysql
-      database__connection__host: ghost-db
-      database__connection__user: ghost
-      database__connection__password: ghost
-      database__connection__database: ghost
-      url: http://localhost:2368
-    volumes:
-      - ghost_glue_ghost_content:/var/lib/ghost/content
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:2368/ghost/ || exit 1"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/db', timeout=4)"]
       interval: 10s
       timeout: 5s
-      retries: 18
+      retries: 6
+      start_period: 90s
+
+  celery:
+    <<: *backend
+    # --beat also runs the nightly jobs and the daily summary. Only one worker
+    # may have it, otherwise they run twice.
+    command: celery -A payglue_backend.config worker --beat --schedule=/tmp/celerybeat-schedule --loglevel=info --concurrency=2
+    depends_on:
+      web:
+        condition: service_healthy
+
+  # The one address. Point your own reverse proxy here, or let the https service
+  # below do it.
+  frontend:
+    build: ./frontend
+    image: payglue-os-frontend
+    restart: unless-stopped
+    environment:
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-private_ranges}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${FRONTEND_HOST_PORT:-5173}:8080"
+    depends_on:
+      web:
+        condition: service_healthy
+
+  # For a server without a reverse proxy: gets a certificate for PAYGLUE_DOMAIN
+  # and renews it. Started when .env says COMPOSE_PROFILES=https.
+  https:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${PAYGLUE_DOMAIN:-localhost} --to frontend:8080
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - payglue_https_data:/data
+    depends_on:
+      - frontend
 
 volumes:
   ghost_glue_postgres_data:
   ghost_glue_redis_data:
-  ghost_glue_ghost_mysql_data:
-  ghost_glue_ghost_content:
+  payglue_https_data:

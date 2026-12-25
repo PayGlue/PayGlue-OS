@@ -13,24 +13,9 @@ export interface TenantMembership {
   status: 'active' | 'suspended' | 'disabled' | 'paused'
 }
 
-export interface SessionBillingInfo {
-  plan: string
-  downgrade_detected_at: string | null
-  grace_period_ends_at: string | null
-  // PG-298: the three phases of a lapsed subscription. payment_failed_detected_at
-  // while the provider still retries the card, cancellation_detected_at once the
-  // subscription ended (subscription_grace_ends_at is 30 days after it), and
-  // lapsed_at once the grace period ran out and every workspace is paused.
-  payment_failed_detected_at: string | null
-  cancellation_detected_at: string | null
-  subscription_grace_ends_at: string | null
-  lapsed_at: string | null
-}
-
 export interface AuthSessionResponse {
   user: SessionUser
   memberships: TenantMembership[]
-  billing: SessionBillingInfo | null
 }
 
 export interface TenantCreateResponse {
@@ -203,6 +188,19 @@ export interface DeliveryHealthSummary {
   counts: Record<DeliveryState, number>
   providers: Record<string, Record<DeliveryState, number>>
   needs_you: NeedsYouGroup[]
+  /** Settings the tenant has to change on the provider's side before they break. */
+  warnings?: ProviderWarning[]
+}
+
+/** Today one kind: the latest Polar webhook used an API version Polar is retiring. */
+export interface ProviderWarning {
+  code: 'polar_webhook_api_version_retiring'
+  provider: string
+  api_version: string
+  /** ISO date, for example 2027-01-11. */
+  retires_on: string
+  /** The version to set instead. */
+  switch_to: string
 }
 
 export interface ReplayWebhookEventResult {
@@ -221,44 +219,100 @@ export interface AuditEvent {
   created_at: string
 }
 
-export interface BillingProfile {
-  legal_name: string
-  billing_email: string
-  country_code: string
-  tax_id: string
+/** What this installation is, may run and knows about newer versions. */
+export interface InstallationState {
+  version: string
+  /** Running on somebody's own computer. No other editions are offered there. */
+  local: boolean
+  /** Whether the signed-in person may change the licence and the update check. */
+  can_manage: boolean
+  publications: {
+    used: number
+    /** null for any number. */
+    limit: number | null
+    free: number
+  }
+  licence: InstallationLicence | null
+  updates: {
+    enabled: boolean
+    /** The automatic check has not run for a day. */
+    due: boolean
+    checked_at: string | null
+    /** The newest version, and whether anything up to it fixes a security problem. */
+    available: { version: string; security: boolean } | null
+  }
 }
 
-export interface ServicePin {
-  code: string
-  created_at: string
-  expires_at: string
-  revoked_at: string | null
+export interface InstallationLicence {
+  active: boolean
+  /** Why it is not active any more. */
+  reason: 'expired' | 'disabled' | 'released' | null
+  plan: PlanKey
+  billing: 'monthly' | 'yearly'
+  expires_at: string | null
+  /** The last characters of the key. The key itself never comes back. */
+  key_end: string
 }
 
-export interface SupportRequestSummary {
-  id: number
-  reference: string
-  /** What the customer called it. Empty on requests filed before the field existed. */
-  subject: string
-  topic: string
-  status: 'open' | 'in_progress' | 'done' | 'cancelled'
-  status_label: string
-  created_at: string
-}
+export type PlanKey = 'growth' | 'agency'
 
-/**
- * One announcement in the dashboard's notification bell (PG-228).
- *
- * `publishedAt` is what the unread dot compares against. It used to be a
- * length check on a hardcoded array, which meant "the list is not empty" and
- * was therefore on permanently.
- */
-export interface ChangelogBellEntry {
-  /** Where this entry sits on the public changelog page, without the hash. */
-  anchor: string
+export interface Release {
+  version: string
   title: string
-  body: string
-  publishedAt: string
-  /** The full entry, when the changelog lives on another site. */
-  url?: string
+  /** Markdown, as written on the release page. */
+  notes: string
+  url: string
+  published_at: string | null
+  major: boolean
+  security: boolean
+}
+
+export interface ReleasesResponse {
+  releases: Release[]
+  /** Whether a check asked for just now went through, null if none was made. */
+  worked: boolean | null
+  installation: InstallationState
+}
+
+/** What the setup asks for and Settings, System shows again. */
+export type MailService = 'smtp' | 'resend' | 'brevo' | 'log'
+export type MailSecurity = 'starttls' | 'tls' | 'none'
+export type Digest = 'off' | 'problems' | 'daily'
+
+export interface PlacePayload {
+  mode: 'local' | 'server'
+  address: string
+}
+
+export interface MailPayload {
+  service: MailService
+  host?: string
+  port?: number
+  security?: MailSecurity
+  user?: string
+  /** Left out while the stored one stays. */
+  secret?: string
+  sender?: string
+}
+
+export interface NoticesPayload {
+  email: string
+  digest: Digest
+}
+
+export interface SystemState {
+  place: { mode: PlacePayload['mode'] | null; address: string }
+  mail: {
+    /** null while nothing is saved and the environment decides. */
+    service: MailService | null
+    in_environment: boolean
+    host: string
+    port: number | null
+    security: MailSecurity | null
+    user: string
+    secret_stored: boolean
+    sender: string
+  }
+  notices: NoticesPayload & { saved: boolean }
+  setup_finished: boolean
 }

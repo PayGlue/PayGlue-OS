@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from 'vue'
 import AppShell from '../components/AppShell.vue'
 import { ProviderLogo, UiButton } from '../components/ui'
 import {
+  ApiHttpError,
   getDeliveryHealth,
   getIntegrationConfig,
   listMappings,
@@ -88,7 +89,12 @@ const loadDashboard = async () => {
       healthResult,
       mappingResult,
       cmsResult,
-    ].filter((part) => part.status === 'rejected')
+    ].filter(
+      // 404 is the answer for a connection nobody has set up yet.
+      (part) =>
+        part.status === 'rejected' &&
+        !(part.reason instanceof ApiHttpError && part.reason.status === 404),
+    )
 
     if (failedParts.length > 0) {
       errorMessage.value = 'Some dashboard modules failed to load. Partial data is shown.'
@@ -298,7 +304,7 @@ const featureConnections = computed(() => {
 const nextStep = computed(() => {
   const slug = session.activeTenantSlug
   if (!cmsEnabled.value) {
-    return { text: 'Connect your Ghost site, so PayGlue can grant access there.', action: 'Connect Ghost', to: `/t/${slug}/connection/ghost` }
+    return { text: 'Connect your Ghost site, so PayGlue OS can grant access there.', action: 'Connect Ghost', to: `/t/${slug}/connection/ghost` }
   }
   if (!paymentEnabled.value) {
     return { text: 'Connect the payment provider you sell through.', action: 'Connect a provider', to: `/t/${slug}/connections` }
@@ -313,24 +319,7 @@ const nextStep = computed(() => {
   return { text: 'Setup is complete. Every new purchase shows up in Events.', action: 'View events', to: `/t/${slug}/events`, done: true }
 })
 
-const thankYouKey = computed(() => `pg_ty_${session.activeTenantSlug}`)
-const thankYouDismissed = ref(false)
-
-const onboardingComplete = computed(
-  () => paymentEnabled.value && cmsEnabled.value && mappings.value.length > 0,
-)
-
-const showThankYou = computed(
-  () => onboardingComplete.value && !thankYouDismissed.value,
-)
-
-const dismissThankYou = () => {
-  localStorage.setItem(thankYouKey.value, '1')
-  thankYouDismissed.value = true
-}
-
 onMounted(async () => {
-  thankYouDismissed.value = Boolean(localStorage.getItem(thankYouKey.value))
   await loadDashboard()
 })
 </script>
@@ -351,31 +340,6 @@ onMounted(async () => {
           {{ pill.text }}
         </span>
       </div>
-
-      <!-- Thank You banner (einmalig nach erstem Onboarding) -->
-      <Transition
-        enter-active-class="transition-all duration-500 ease-out"
-        enter-from-class="opacity-0 -translate-y-2"
-        leave-active-class="transition-all duration-300 ease-in"
-        leave-to-class="opacity-0 -translate-y-2"
-      >
-        <div
-          v-if="showThankYou"
-          class="relative rounded-2xl border border-indigo-100 dark:border-indigo-500/30 bg-gradient-to-br from-indigo-50 to-white p-5 shadow-sm dark:border-indigo-500/20 dark:from-indigo-500/10 dark:to-slate-900"
-        >
-          <button
-            class="absolute right-4 top-4 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:text-slate-300"
-            aria-label="Dismiss"
-            @click="dismissThankYou"
-          >
-            <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          </button>
-          <p class="mb-1 text-base font-semibold text-slate-900 dark:text-slate-100">You're in. Thank you for being one of the first.</p>
-          <p class="max-w-xl text-sm text-slate-600 dark:text-slate-300">
-            We built PayGlue because we needed it ourselves. If anything feels off or something doesn't work the way you expect, reply directly to your welcome email, it goes straight to us.
-          </p>
-        </div>
-      </Transition>
 
       <!-- Two columns from phone width up. On a phone each card drops its icon
            row and its note and the number shrinks, so the four fit one screen
@@ -427,7 +391,7 @@ onMounted(async () => {
           <div class="mb-4 flex items-start justify-between">
             <span
               class="flex h-10 w-10 items-center justify-center rounded-xl"
-              :class="needsYouCount > 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'"
+              :class="needsYouCount > 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300' : pill.tone === 'neutral' ? 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'"
             >
               <svg v-if="needsYouCount === 0" class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/></svg>
               <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -436,10 +400,10 @@ onMounted(async () => {
           </div>
           <p class="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">{{ needsYouCount }}</p>
           <p class="mt-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
-            {{ needsYouCount === 0 ? (retryingCount > 0 ? 'Nothing needs you yet' : 'Every purchase reached Ghost') : needsYouCount === 1 ? 'Delivery needs you' : 'Deliveries need you' }}
+            {{ needsYouCount === 0 ? (retryingCount > 0 ? 'Nothing needs you yet' : pill.text) : needsYouCount === 1 ? 'Delivery needs you' : 'Deliveries need you' }}
           </p>
           <p class="mt-0.5 text-xs" :class="needsYouCount > 0 ? 'text-rose-700 dark:text-rose-300' : retryingCount > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'">
-            {{ needsYouCount > 0 ? needsYouNote : retryingCount > 0 ? `${retryingCount} retrying, PayGlue tries again` : 'Nothing to retry' }}
+            {{ needsYouCount > 0 ? needsYouNote : retryingCount > 0 ? `${retryingCount} retrying, PayGlue OS tries again` : deliveredCount > 0 ? 'Nothing to retry' : 'Problems show up here' }}
           </p>
         </RouterLink>
       </section>
@@ -507,7 +471,7 @@ onMounted(async () => {
               <span class="flex-1 text-sm font-semibold text-slate-800 dark:text-slate-100">Ghost CMS</span>
               <span class="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                 <span class="h-1.5 w-1.5 rounded-full" :class="cmsEnabled ? 'bg-emerald-500' : 'bg-slate-300'"></span>
-                {{ cmsEnabled ? 'Delivering' : 'Not connected' }}
+                {{ cmsEnabled ? 'Connected' : 'Not connected' }}
               </span>
             </div>
             <div v-for="h in healthItems" :key="h.key" class="flex items-center gap-3 border-t border-slate-100 dark:border-slate-800 px-5 py-2.5">
@@ -529,7 +493,7 @@ onMounted(async () => {
           <div class="flex items-center justify-between px-5 pt-4">
             <div>
               <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">Recent activity</h2>
-              <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">What PayGlue just did for your members</p>
+              <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">What PayGlue OS just did for your members</p>
             </div>
             <RouterLink :to="`/t/${session.activeTenantSlug}/events`" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">View events</RouterLink>
           </div>

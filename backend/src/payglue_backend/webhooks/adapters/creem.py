@@ -1,18 +1,14 @@
 # Copyright (c) 2026 PayGlue by André Nünninghoff
 # Licensed under the Business Source License 1.1, see LICENSE.md
 """
-Creem.io adapter for tenant-connected Ghost blogs (GOGU-135).
+Creem.io adapter for tenant-connected Ghost blogs.
 
-Not to be confused with authn/creem_access.py + authn/creem_webhook.py,
-which handle PayGlue's own Founding Member billing -- see the note on the
-latter. Credentials here live in TenantProviderCredential like every other
-provider, not in settings-level CREEM_API_KEY/CREEM_WEBHOOK_SECRET.
+Credentials live in TenantProviderCredential like those of every other
+provider, not in the settings.
 
-Event shape for checkout.completed is verified against the object PayGlue's
-own billing webhook already parses (see creem_webhook.py, docs.creem.io).
+The event shape of checkout.completed is verified against real deliveries.
 Subscription-lifecycle event names/payloads are NOT yet verified against a
-real Creem delivery -- GOGU-135 itself flags this as "verify against real
-webhook payloads at implementation time". Treat _EVENT_MAP's subscription
+real Creem delivery. Treat _EVENT_MAP's subscription
 entries as a best-effort mapping from Creem's public docs until a real
 sandbox event confirms them, same caveat Paddle's adapter carries for its
 own unverified fields.
@@ -61,13 +57,11 @@ def creem_get_any_mode(path: str, api_key: str) -> dict:
     """GET `path` against Creem's sandbox base, falling back to live.
 
     A Creem API key is bound to one mode (test/live have separate
-    product/customer pools -- see authn/creem_access.py), and Creem gives no
+    product/customer pools), and Creem gives no
     documented way to tell which mode a key belongs to from the key string
     itself. Rather than ask the tenant to declare it (error-prone -- easy to
     tick/untick the wrong box), just try both; whichever accepts the key is
-    the tenant's actual mode. Mirrors authn/creem_access.py's
-    validate_checkout_any_mode, which does the same trial-both-modes dance
-    for PayGlue's own billing.
+    the tenant's actual mode.
     """
     last_exc: Exception | None = None
     for base in ("https://test-api.creem.io", "https://api.creem.io"):
@@ -78,9 +72,7 @@ def creem_get_any_mode(path: str, api_key: str) -> dict:
                 "Accept": "application/json",
                 # Creem's API sits behind Cloudflare, which blocks Python's
                 # default "Python-urllib/3.x" User-Agent as a bot signature
-                # (Cloudflare error 1010) -- same header authn/creem_access.py
-                # already uses for PayGlue's own billing calls, which don't
-                # hit this.
+                # (Cloudflare error 1010).
                 "User-Agent": "PayGlue/1.0 (https://payglue.io)",
             },
         )
@@ -163,10 +155,9 @@ class CreemPaymentAdapter:
                 signature = value
                 break
 
-        # Unlike Gumroad/Paddle, Creem reliably signs every delivery (already
-        # relied on for PayGlue's own billing webhook -- see
-        # creem_webhook.py::verify_signature, same HMAC-SHA256-of-raw-body
-        # scheme). Require it here, don't treat it as optional.
+        # Unlike Gumroad/Paddle, Creem reliably signs every delivery with
+        # an HMAC-SHA256 of the raw body. Require it, don't treat it as
+        # optional.
         if not signature:
             raise InvalidWebhookSignatureError("missing creem-signature header")
 

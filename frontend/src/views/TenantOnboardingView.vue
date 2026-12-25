@@ -2,15 +2,16 @@
 // Licensed under the Business Source License 1.1, see LICENSE.md
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useSessionStore } from '../stores/session'
-import { authMode, getSession } from '../lib/authProvider'
-import { supabase } from '../lib/supabase'
-import { api, createTenant, updateIntegrationConfig, setIntegrationCredentials } from '../lib/api'
-import { isPlanLimitError, planKeyFromError } from '../lib/planUpgrade'
+import { getSession } from '../lib/authProvider'
+import { createTenant, updateIntegrationConfig, setIntegrationCredentials } from '../lib/api'
+import { isPlanLimitError } from '../lib/planUpgrade'
+import { MIN_SLUG_LENGTH, usePublicationSlug } from '../lib/publicationSlug'
+import { useInstallationStore } from '../stores/installation'
+import AppShell from '../components/AppShell.vue'
 import PayGlueLogo from '../components/PayGlueLogo.vue'
-import UpgradeBanner from '../components/UpgradeBanner.vue'
 import { appDisplayHost } from '../lib/publicUrls'
 import { PROVIDER_BRAND } from '../lib/providers'
 import { onboardingProviderPath } from '../lib/connectionProviders'
@@ -20,48 +21,40 @@ const session = useSessionStore()
 const router = useRouter()
 const route = useRoute()
 
+// The first publication is part of the setup and stands on its own. Every
+// further one is added from inside the dashboard, with the navigation around
+// it. Decided once on arrival: creating the first one must not swap the page
+// halfway through.
+const inDashboard = session.memberships.length > 0
+
 const initialStep = Number(route.query.step) as 1 | 2 | 3
 const step = ref<1 | 2 | 3>([1, 2, 3].includes(initialStep) ? initialStep : 1)
 
 // Step 1: Publication
 const orgName = ref('')
-const slugAvailable = ref<boolean | null>(null)
-const checkingSlug = ref(false)
 const isCreating = ref(false)
 const createError = ref<string | null>(null)
-const createErrorPlan = ref<string | null>(null)
 
-const slug = computed(() =>
-  orgName.value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '-')
-    .replace(/-{2,}/g, '-')
-    .replace(/^-|-$/g, ''),
-)
-
-const slugValid = computed(() => slug.value.length >= 3)
-
-let checkTimeout: ReturnType<typeof setTimeout> | null = null
-
-watch(slug, (val) => {
-  slugAvailable.value = null
-  if (!val || val.length < 3) return
-  if (checkTimeout) clearTimeout(checkTimeout)
-  checkingSlug.value = true
-  checkTimeout = setTimeout(async () => {
-    try {
-      const { data } = await api.get<{ available: boolean }>(
-        `/api/v1/tenants/slug-check?slug=${encodeURIComponent(val)}`,
-        { headers: { Authorization: `Bearer ${session.idToken}` } },
-      )
-      slugAvailable.value = data.available
-    } catch {
-      slugAvailable.value = null
-    }
-    checkingSlug.value = false
-  }, 400)
+// One publication more than the edition covers leads to the editions, and before a
+// name was typed. Whoever has no publication yet has no dashboard to be sent
+// to, so they are told here.
+const installation = useInstallationStore()
+const limitReached = ref(false)
+const goToPlans = async () => {
+  if (!inDashboard || !session.activeTenantSlug) {
+    limitReached.value = true
+    return
+  }
+  await router.replace(`/t/${session.activeTenantSlug}/editions?add=1`)
+}
+onMounted(async () => {
+  if (step.value !== 1 || !session.idToken) return
+  await installation.load(session.idToken, true)
+  if (installation.isFull && step.value === 1) await goToPlans()
 })
+
+const { slug, available: slugAvailable, checking: checkingSlug } = usePublicationSlug(orgName, () => session.idToken)
+const slugValid = computed(() => slug.value.length >= MIN_SLUG_LENGTH)
 
 const canProceed = computed(() => slugValid.value && slugAvailable.value === true)
 
@@ -69,7 +62,6 @@ const createOrg = async () => {
   if (!canProceed.value || isCreating.value) return
   isCreating.value = true
   createError.value = null
-  createErrorPlan.value = null
 
   const authSession = await getSession()
   if (!authSession) {
@@ -78,52 +70,18 @@ const createOrg = async () => {
     return
   }
 
-  // The two inserts below write the same publication a second time, into
-  // Supabase tables that nothing reads back except the line fetching the id it
-  // just wrote. The record that counts is the one createTenant() makes, which
-  // the backend builds atomically together with the membership and the billing
-  // account.
-  //
-  // Kept for the hosted installation, where these rows exist and have existed
-  // for a long time, and skipped where there is no PostgREST to write to at
-  // all (PG-237). Removing them outright is a separate decision with its own
-  // change, because it touches the live sign-up path.
-  if (authMode() === 'supabase') {
-    const { error } = await supabase.from('tenants').insert({
-      slug: slug.value,
-      name: orgName.value.trim(),
-      owner_id: authSession.userId,
-    })
-
-    if (error) {
-      createError.value = error.message
-      isCreating.value = false
-      return
-    }
-
-    await supabase.from('tenant_members').insert({
-      tenant_id: (await supabase.from('tenants').select('id').eq('slug', slug.value).single())
-        .data?.id,
-      user_id: authSession.userId,
-      role: 'owner',
-    })
-  }
-
   try {
     await createTenant(authSession.accessToken, { slug: slug.value })
   } catch (err) {
     const isAlreadyExists =
       err instanceof Error && err.message.toLowerCase().includes('already exists')
     if (!isAlreadyExists) {
-      const status = (err as { status?: number })?.status
-      if (isPlanLimitError(err)) {
-        createError.value = err.message
-        createErrorPlan.value = planKeyFromError(err)
-      } else {
-        createError.value = `Backend sync failed [${status ?? '?'}]: ${err instanceof Error ? err.message : String(err)}`
-        createErrorPlan.value = null
-      }
       isCreating.value = false
+      if (isPlanLimitError(err)) {
+        await goToPlans()
+      } else {
+        createError.value = err instanceof Error ? err.message : 'Could not create the publication.'
+      }
       return
     }
   }
@@ -136,52 +94,21 @@ const createOrg = async () => {
 
 // Step 2: Connect Ghost
 const ghostUrl = ref('')
-const contentKey = ref('')
 const adminKey = ref('')
 const isSavingGhost = ref(false)
 const ghostError = ref<string | null>(null)
 const ghostSaved = ref(false)
 
-const DEV_GHOST_URL = 'https://dev.example.com'
-const DEV_CONTENT_KEY = 'acac4d839f6cfa04b907a04cf4deadbeef'
-const DEV_ADMIN_KEY = '6a3145b0e72c430001fdcd39:f0533b2bdeadbeefdeadbeefdeadbeef'
-
-const applyDevShortcut = () => {
-  ghostUrl.value = DEV_GHOST_URL
-  contentKey.value = DEV_CONTENT_KEY
-  adminKey.value = DEV_ADMIN_KEY
-}
-
 const canSaveGhost = computed(() =>
   ghostUrl.value.trim().startsWith('http') &&
-  contentKey.value.trim().length > 10 &&
   adminKey.value.trim().includes(':'),
 )
-
-const isDevMode = computed(() =>
-  ghostUrl.value.trim() === DEV_GHOST_URL &&
-  contentKey.value.trim() === DEV_CONTENT_KEY &&
-  adminKey.value.trim() === DEV_ADMIN_KEY,
-)
-
-watch([ghostUrl, contentKey, adminKey], ([url, content, admin]) => {
-  if (url.trim() === 'x' || content.trim() === 'x' || admin.trim() === 'x') {
-    applyDevShortcut()
-  }
-})
 
 const saveGhost = async () => {
   if (!canSaveGhost.value || isSavingGhost.value) return
   isSavingGhost.value = true
   ghostError.value = null
   try {
-    if (isDevMode.value) {
-      // Dev shortcut: skip real API call
-      localStorage.setItem(`payglue:ghost:${slug.value}`, JSON.stringify({ url: DEV_GHOST_URL }))
-      ghostSaved.value = true
-      setTimeout(() => { step.value = 3 }, 600)
-      return
-    }
     const idToken = session.idToken
     if (!idToken) throw new Error('Not authenticated.')
     await updateIntegrationConfig(slug.value, idToken, 'cms', {
@@ -191,7 +118,6 @@ const saveGhost = async () => {
     })
     await setIntegrationCredentials(slug.value, idToken, 'cms', {
       api_base_url: ghostUrl.value.trim(),
-      content_api_key: contentKey.value.trim(),
       admin_api_key: adminKey.value.trim(),
     })
     localStorage.setItem(`payglue:ghost:${slug.value}`, JSON.stringify({ url: ghostUrl.value.trim() }))
@@ -281,7 +207,7 @@ const providers: OnboardingProvider[] = [
 const selectedProvider = ref<string | null>(null)
 
 // PG-402: every provider goes on to its own connection page. Only Polar did,
-// everyone else landed on the thank-you page or the overview and had to find
+// everyone else landed on the overview and had to find
 // the provider they had just picked again.
 const goToDashboard = () => {
   const provider = selectedProvider.value
@@ -294,63 +220,69 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-    <section class="w-full max-w-lg">
+  <component :is="inDashboard ? AppShell : 'div'" :class="inDashboard ? '' : 'flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 px-4 py-12'">
+    <section class="w-full" :class="inDashboard ? 'mx-auto max-w-2xl' : 'max-w-lg'">
 
       <!-- Logo -->
-      <div class="mb-8 text-center">
-        <a href="/"><PayGlueLogo size="lg" /></a>
+      <div v-if="!inDashboard" class="mb-8 text-center">
+        <a href="/"><PayGlueLogo size="lg" theme="auto" /></a>
       </div>
 
       <!-- Progress -->
       <div class="mb-8 flex items-center gap-2">
         <div class="flex items-center gap-2">
           <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold"
-            :class="step >= 1 ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-500'">1</span>
-          <span class="text-sm font-medium" :class="step >= 1 ? 'text-slate-900' : 'text-slate-400'">Publication</span>
+            :class="step >= 1 ? 'bg-indigo-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'">1</span>
+          <span class="text-sm font-medium" :class="step >= 1 ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'">Publication</span>
         </div>
-        <div class="h-px flex-1 bg-slate-200"></div>
+        <div class="h-px flex-1 bg-slate-200 dark:bg-slate-700"></div>
         <div class="flex items-center gap-2">
           <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold"
-            :class="step >= 2 ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-500'">2</span>
-          <span class="text-sm font-medium" :class="step >= 2 ? 'text-slate-900' : 'text-slate-400'">Ghost</span>
+            :class="step >= 2 ? 'bg-indigo-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'">2</span>
+          <span class="text-sm font-medium" :class="step >= 2 ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'">Ghost</span>
         </div>
-        <div class="h-px flex-1 bg-slate-200"></div>
+        <div class="h-px flex-1 bg-slate-200 dark:bg-slate-700"></div>
         <div class="flex items-center gap-2">
           <span class="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold"
-            :class="step >= 3 ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-500'">3</span>
-          <span class="text-sm font-medium" :class="step >= 3 ? 'text-slate-900' : 'text-slate-400'">Payment</span>
+            :class="step >= 3 ? 'bg-indigo-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'">3</span>
+          <span class="text-sm font-medium" :class="step >= 3 ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'">Payment</span>
         </div>
       </div>
 
+      <div v-if="limitReached" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 shadow-sm">
+        <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">No room for another publication</h1>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          The edition of this installation covers no more publications. Ask its administrator to upgrade, or to invite you to an existing publication.
+        </p>
+      </div>
+
       <!-- Step 1 -->
-      <div v-if="step === 1" class="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p class="text-xs font-semibold uppercase tracking-widest text-indigo-500">Step 1 of 3</p>
-        <h1 class="mt-2 text-xl font-bold text-slate-900">Create your publication</h1>
-        <p class="mt-1 text-sm text-slate-500">
+      <div v-else-if="step === 1" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-widest text-indigo-500 dark:text-indigo-400">Step 1 of 3</p>
+        <h1 class="mt-2 text-xl font-bold text-slate-900 dark:text-slate-100">{{ inDashboard ? 'Add a publication' : 'Create your publication' }}</h1>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
           A publication groups your Ghost blog, team members, and payment mappings. You can have multiple.
         </p>
 
         <div class="mt-6">
-          <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Publication name</label>
+          <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Publication name</label>
           <input
             v-model="orgName"
             type="text"
             placeholder="Acme Media"
-            class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            class="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-3 text-sm bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           />
 
           <div v-if="slug" class="mt-3 flex items-center justify-between rounded-lg border px-3 py-2"
-            :class="checkingSlug ? 'border-slate-200 bg-slate-50' : slugAvailable === true ? 'border-emerald-200 bg-emerald-50' : slugAvailable === false ? 'border-rose-200 bg-rose-50' : 'border-slate-200 bg-slate-50'">
-            <span class="font-mono text-xs text-slate-500">{{ appHost }}/t/<strong class="text-slate-700">{{ slug }}</strong></span>
-            <span v-if="checkingSlug" class="text-xs text-slate-400">Checking...</span>
-            <span v-else-if="slugAvailable === true" class="text-xs font-semibold text-emerald-600">Available</span>
-            <span v-else-if="slugAvailable === false" class="text-xs font-semibold text-rose-600">Taken</span>
+            :class="checkingSlug ? 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40' : slugAvailable === true ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10' : slugAvailable === false ? 'border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10' : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40'">
+            <span class="font-mono text-xs text-slate-500 dark:text-slate-400">{{ appHost }}/t/<strong class="text-slate-700 dark:text-slate-200">{{ slug }}</strong></span>
+            <span v-if="checkingSlug" class="text-xs text-slate-400 dark:text-slate-500">Checking...</span>
+            <span v-else-if="slugAvailable === true" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Available</span>
+            <span v-else-if="slugAvailable === false" class="text-xs font-semibold text-rose-600 dark:text-rose-400">Taken</span>
           </div>
         </div>
 
-        <UpgradeBanner v-if="createError && createErrorPlan" class="mt-3" :message="createError" :plan-key="createErrorPlan" />
-        <p v-else-if="createError" class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">{{ createError }}</p>
+        <p v-if="createError" class="mt-3 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{{ createError }}</p>
 
         <button
           class="mt-6 w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90 disabled:opacity-40"
@@ -362,78 +294,68 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
       </div>
 
       <!-- Step 2 -->
-      <div v-else-if="step === 2" class="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p class="text-xs font-semibold uppercase tracking-widest text-indigo-500">Step 2 of 3</p>
-        <h1 class="mt-2 text-xl font-bold text-slate-900">Connect your Ghost blog</h1>
-        <p class="mt-1 text-sm text-slate-500">
-          PayGlue needs API access to sync memberships. Follow these steps in your Ghost admin.
+      <div v-else-if="step === 2" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-widest text-indigo-500 dark:text-indigo-400">Step 2 of 3</p>
+        <h1 class="mt-2 text-xl font-bold text-slate-900 dark:text-slate-100">Connect your Ghost blog</h1>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          PayGlue OS needs API access to sync memberships. Follow these steps in your Ghost admin.
         </p>
 
         <div class="mt-6 space-y-4">
-          <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
-            <p class="text-xs font-bold uppercase tracking-widest text-slate-400">Step 1</p>
-            <p class="mt-1 text-sm font-semibold text-slate-900">Open Ghost Settings</p>
-            <p class="mt-0.5 text-sm text-slate-500">
+          <div class="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-4">
+            <p class="text-xs font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Step 1</p>
+            <p class="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">Open Ghost Settings</p>
+            <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
               In your Ghost admin, click <strong>Settings</strong> in the left sidebar.
             </p>
           </div>
 
-          <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
-            <p class="text-xs font-bold uppercase tracking-widest text-slate-400">Step 2</p>
-            <p class="mt-1 text-sm font-semibold text-slate-900">Go to Advanced → Integrations</p>
-            <p class="mt-0.5 text-sm text-slate-500">
+          <div class="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-4">
+            <p class="text-xs font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Step 2</p>
+            <p class="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">Go to Advanced → Integrations</p>
+            <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
               Scroll down to <strong>Advanced</strong>, then click <strong>Integrations</strong>.
             </p>
           </div>
 
-          <div class="rounded-xl border border-slate-100 bg-slate-50 p-4">
-            <p class="text-xs font-bold uppercase tracking-widest text-slate-400">Step 3</p>
-            <p class="mt-1 text-sm font-semibold text-slate-900">Add custom integration</p>
-            <p class="mt-0.5 text-sm text-slate-500">
+          <div class="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-4">
+            <p class="text-xs font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Step 3</p>
+            <p class="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">Add custom integration</p>
+            <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
               Click <strong>+ Add custom integration</strong>, name it <strong>PayGlue</strong>, and confirm.
-              You will see a <strong>Content API key</strong> and an <strong>Admin API key</strong>. Copy both.
+              Copy the <strong>Admin API key</strong>.
             </p>
           </div>
         </div>
 
         <div class="mt-6 space-y-3">
           <div>
-            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Content API Key</label>
-            <input
-              v-model="contentKey"
-              type="text"
-              placeholder="acac4d839f6cfa04b907a04cf4..."
-              autocomplete="off"
-              class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm text-slate-900 placeholder-slate-400 placeholder:font-sans focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-            />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Admin API Key</label>
+            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Admin API Key</label>
             <input
               v-model="adminKey"
               type="text"
               placeholder="6a3145b0e72c430001fdcd39:f0533b2b..."
               autocomplete="off"
-              class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm text-slate-900 placeholder-slate-400 placeholder:font-sans focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              class="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-3 font-mono text-sm bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100 placeholder-slate-400 placeholder:font-sans focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
-            <p class="mt-1 text-xs text-slate-400">Format: <code class="rounded bg-slate-100 px-1">id:hex-secret</code></p>
+            <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">Format: <code class="rounded bg-slate-100 dark:bg-slate-800 px-1">id:hex-secret</code></p>
           </div>
           <div>
-            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Ghost URL</label>
+            <label class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Ghost URL</label>
             <input
               v-model="ghostUrl"
               type="text"
               placeholder="https://www.yourblog.com"
-              class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              class="mt-1.5 w-full rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-3 text-sm bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
         </div>
 
-        <p v-if="ghostError" class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">{{ ghostError }}</p>
+        <p v-if="ghostError" class="mt-3 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-2 text-sm text-rose-700 dark:text-rose-300">{{ ghostError }}</p>
 
-        <div class="mt-4 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 flex-shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <p class="text-xs text-slate-500">Your credentials are encrypted at rest, stored in the EU, and never shared with third parties.</p>
+        <div class="mt-4 flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 px-3 py-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 flex-shrink-0 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Your keys are stored encrypted on this installation and never leave it, except to talk to Ghost.</p>
         </div>
 
         <div class="mt-4 flex gap-3">
@@ -445,7 +367,7 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
             {{ ghostSaved ? 'Connected!' : isSavingGhost ? 'Saving...' : 'Connect Ghost' }}
           </button>
           <button
-            class="rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-500 transition-colors hover:bg-slate-50"
+            class="rounded-xl border border-slate-200 dark:border-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
             @click="skipGhost"
           >
             Skip for now
@@ -454,20 +376,20 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
       </div>
 
       <!-- Step 3 -->
-      <div v-else class="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p class="text-xs font-semibold uppercase tracking-widest text-indigo-500">Step 3 of 3</p>
-        <h1 class="mt-2 text-xl font-bold text-slate-900">Choose your payment provider</h1>
-        <p class="mt-1 text-sm text-slate-500">
+      <div v-else class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-widest text-indigo-500 dark:text-indigo-400">Step 3 of 3</p>
+        <h1 class="mt-2 text-xl font-bold text-slate-900 dark:text-slate-100">Choose your payment provider</h1>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
           Select the platform you use to sell memberships or products. You can change this later.
         </p>
 
         <div class="mt-6 space-y-3">
           <template v-for="provider in providers" :key="provider.key">
             <!-- Stripe hint above Stripe card -->
-            <div v-if="provider.key === 'stripe'" class="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3">
-              <p class="text-xs font-medium text-blue-800">Stripe not required</p>
-              <p class="mt-0.5 text-xs text-blue-700">
-                PayGlue works without Stripe. If your Ghost blog is not connected to Stripe, it works in coexistence with your existing memberships.
+            <div v-if="provider.key === 'stripe'" class="rounded-xl border border-blue-100 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 px-4 py-3">
+              <p class="text-xs font-medium text-blue-800 dark:text-blue-200">Stripe not required</p>
+              <p class="mt-0.5 text-xs text-blue-700 dark:text-blue-300">
+                PayGlue OS works without Stripe. If your Ghost blog is not connected to Stripe, it works in coexistence with your existing memberships.
               </p>
             </div>
 
@@ -475,12 +397,12 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
               class="group relative w-full rounded-xl border px-4 py-4 text-left transition-all"
               :class="[
                 provider.status === 'planned'
-                  ? 'cursor-not-allowed border-slate-100 bg-slate-50 opacity-50'
+                  ? 'cursor-not-allowed border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 opacity-50'
                   : provider.status === 'visible'
-                      ? 'cursor-default border-slate-200 bg-white'
+                      ? 'cursor-default border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
                       : selectedProvider === provider.key
-                        ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500/20'
-                        : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50'
+                        ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/10 ring-2 ring-indigo-500/20'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-300 hover:bg-slate-50 dark:hover:bg-slate-800'
               ]"
               :disabled="provider.status !== 'available'"
               @click="provider.status === 'available' && (selectedProvider = provider.key)"
@@ -498,19 +420,19 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
                 </span>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2">
-                    <span class="text-sm font-semibold" :class="provider.status === 'available' || provider.status === 'visible' ? 'text-slate-900' : 'text-slate-400'">
+                    <span class="text-sm font-semibold" :class="provider.status === 'available' || provider.status === 'visible' ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'">
                       {{ provider.name }}
                     </span>
-                    <span v-if="provider.status === 'planned'" class="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-500">Planned</span>
+                    <span v-if="provider.status === 'planned'" class="rounded-full bg-slate-200 dark:bg-slate-700 px-2 py-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">Planned</span>
                   </div>
-                  <p class="mt-0.5 text-xs" :class="provider.status === 'available' || provider.status === 'visible' ? 'text-slate-500' : 'text-slate-400'">
+                  <p class="mt-0.5 text-xs" :class="provider.status === 'available' || provider.status === 'visible' ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-500'">
                     {{ provider.description }}
                   </p>
                 </div>
                 <div v-if="provider.status === 'available'" class="flex-shrink-0 pt-0.5">
                   <div class="flex h-4 w-4 items-center justify-center rounded-full border-2 transition-all"
-                    :class="selectedProvider === provider.key ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'">
-                    <div v-if="selectedProvider === provider.key" class="h-1.5 w-1.5 rounded-full bg-white"></div>
+                    :class="selectedProvider === provider.key ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300 dark:border-slate-700'">
+                    <div v-if="selectedProvider === provider.key" class="h-1.5 w-1.5 rounded-full bg-white dark:bg-slate-900"></div>
                   </div>
                 </div>
               </div>
@@ -527,7 +449,7 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
             Set up {{ providers.find(p => p.key === selectedProvider)?.name ?? 'integration' }}
           </button>
           <button
-            class="rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-500 transition-colors hover:bg-slate-50"
+            class="rounded-xl border border-slate-200 dark:border-slate-800 px-4 py-3 text-sm text-slate-500 dark:text-slate-400 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
             @click="skipProvider"
           >
             Skip for now
@@ -536,5 +458,5 @@ const skipProvider = () => router.push(`/t/${slug.value}/dashboard`)
       </div>
 
     </section>
-  </div>
+  </component>
 </template>

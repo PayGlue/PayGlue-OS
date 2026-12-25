@@ -25,7 +25,7 @@ def _store_with(key: str) -> tuple[TenantProviderCredential, NewsletterRouting]:
         tenant_slug="tenant-a", provider_key="polar", credentials_enc=cipher.encrypt('{"api_key": "pk"}')
     )
     routing = NewsletterRouting.objects.create(
-        ghost_api_base_url="https://blog.example.com", ghost_admin_api_key_enc=cipher.encrypt("id:secret")
+        ghost_api_base_url="https://blog.example.com", ghost_admin_api_key_enc=cipher.encrypt("id:s3cr3t")
     )
     return credential, routing
 
@@ -61,9 +61,9 @@ def test_apply_moves_everything_to_the_new_key_and_keeps_the_content() -> None:
     routing.refresh_from_db()
     new_only = FernetCipher(NEW, previous_keys=[])
     assert new_only.decrypt(credential.credentials_enc) == '{"api_key": "pk"}'
-    assert new_only.decrypt(routing.ghost_admin_api_key_enc) == "id:secret"
+    assert new_only.decrypt(routing.ghost_admin_api_key_enc) == "id:s3cr3t"
     assert credential.updated_at == updated_at
-    assert "pk" not in output and "secret" not in output
+    assert "pk" not in output and "s3cr3t" not in output
 
 
 @override_settings(CREDENTIAL_ENCRYPTION_KEY=NEW, CREDENTIAL_ENCRYPTION_KEY_PREVIOUS=[OLD])

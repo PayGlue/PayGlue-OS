@@ -97,6 +97,16 @@ class WebhookInboundEvent(models.Model):
         return ""
 
     @property
+    def polar_api_version(self) -> str:
+        """The API version a Polar webhook endpoint is set to, as Polar writes it
+        into every event body. Empty for other providers, and for events whose
+        snapshot was erased."""
+        if self.provider != "polar" or not isinstance(self.payload_snapshot, dict):
+            return ""
+        value = self.payload_snapshot.get("api_version")
+        return value if isinstance(value, str) else ""
+
+    @property
     def delivery_state(self) -> str:
         """delivered, retrying, needs_you, ... (PG-402). The one place every
         page reads it from; see webhooks/delivery_state.py."""

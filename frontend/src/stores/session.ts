@@ -5,8 +5,6 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { getSession as getAuthSession, signOut as authSignOut } from '../lib/authProvider'
 import { getTenantWebhookSecret, postAuthSession } from '../lib/api'
-import type { User } from '@supabase/supabase-js'
-import type { SessionBillingInfo } from '../types/api'
 
 const STORAGE_KEY = 'payglue-session'
 
@@ -28,6 +26,11 @@ const loadPersisted = (): PersistedSession | null => {
   }
 }
 
+interface SessionUser {
+  id: string
+  email: string
+}
+
 interface TenantMembership {
   tenant_id: string
   tenant_slug: string
@@ -38,18 +41,12 @@ interface TenantMembership {
 
 export const useSessionStore = defineStore('session', () => {
   const persisted = loadPersisted()
-  const user = ref<User | null>(null)
+  const user = ref<SessionUser | null>(null)
   const accessToken = ref<string | null>(null)
   const memberships = ref<TenantMembership[]>([])
   const activeTenantSlug = ref<string | null>(persisted?.activeTenantSlug ?? null)
   const isLoading = ref(false)
   const errorMessage = ref<string | null>(null)
-  // PG-141: set when the account is inside a post-downgrade grace period.
-  // Null once the customer upgrades back or after enforcement has already
-  // paused the excess tenants (the backend clears downgrade_detected_at
-  // either way, so this naturally disappears -- no separate dismissal
-  // needed).
-  const billing = ref<SessionBillingInfo | null>(null)
 
   const idToken = computed(() => accessToken.value ?? null)
   const isAuthenticated = computed(() => Boolean(user.value))
@@ -77,25 +74,19 @@ export const useSessionStore = defineStore('session', () => {
         clearSession()
         return false
       }
-      // Shaped like a Supabase user because that is what the rest of the store
-      // and its consumers already expect. In local mode only id and email are
-      // real, and nothing reads more than those two.
-      user.value = { id: authenticated.userId, email: authenticated.email } as User
+      user.value = { id: authenticated.userId, email: authenticated.email }
       accessToken.value = authenticated.accessToken
 
       let authSession
       try {
         authSession = await postAuthSession(authenticated.accessToken)
       } catch (error) {
-        // A valid identity with no PayGlue account behind it (e.g. an
-        // uninvited OAuth sign-in) -- the backend invite gate rejects this.
-        // Sign out of the identity provider too, otherwise bootstrap() would
-        // keep retrying and failing on every route guard check with the user
-        // stuck looking "logged in" but unable to do anything.
+        // The account is gone or the token was retired. Forget the token, or
+        // every navigation would try it again.
         await authSignOut()
         clearSession()
         errorMessage.value =
-          error instanceof Error ? error.message : 'This account has no PayGlue access yet.'
+          error instanceof Error ? error.message : 'Please sign in again.'
         return false
       }
 
@@ -106,7 +97,6 @@ export const useSessionStore = defineStore('session', () => {
         role: row.role,
         status: row.status,
       }))
-      billing.value = authSession.billing
 
       if (
         activeTenantSlug.value &&
@@ -183,7 +173,6 @@ export const useSessionStore = defineStore('session', () => {
     accessToken.value = null
     memberships.value = []
     activeTenantSlug.value = null
-    billing.value = null
     if (!options?.preserveError) errorMessage.value = null
     persist()
   }
@@ -203,7 +192,6 @@ export const useSessionStore = defineStore('session', () => {
     isLoading,
     errorMessage,
     isAuthenticated,
-    billing,
     webhookSecret,
     webhookSecretError,
     getWebhookSecret,

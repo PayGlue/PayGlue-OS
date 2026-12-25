@@ -2,31 +2,37 @@
 
 License text copyright © 2017 MariaDB Corporation Ab, All Rights Reserved. "Business Source License" is a trademark of MariaDB Corporation Ab.
 
+## Parameters
+
 **Licensor:** André Nünninghoff
 
-**Licensed Work:** PayGlue
-The Licensed Work is © 2026 PayGlue by André Nünninghoff. All rights reserved.
+**Licensed Work:** PayGlue OS, version 2.0.0 and later. The Licensed Work is © 2026 André Nünninghoff.
 
-**Additional Use Grant:**
-You may make production use of the Licensed Work, including for internal business purposes and commercial internal use, as long as you do not offer the Licensed Work, or a derivative or modified version of it, to third parties as a hosted or managed service (e.g. as a competing SaaS product), whether for a fee or free of charge.
+**Additional Use Grant:** You may make production use of the Licensed Work, including commercial use, as follows:
 
-If you wish to offer a hosted or managed version of the Licensed Work to third parties, you must obtain a separate commercial license from the Licensor.
+(a) **Free use.** Each Installation may be used in production for one Publication.
+
+(b) **Use with a licence key.** An Installation with a valid PayGlue OS licence key may be used in production for as many Publications as that licence covers.
+
+(c) **After a licence ends.** Publications that were added to an Installation while its licence was valid may stay in production use with that Installation. Adding a further Publication is again subject to (a) or (b).
+
+(d) **Work for clients.** You may run the Licensed Work for the Publications of your clients as part of the services you provide to them.
+
+This grant does not cover offering the Licensed Work, or a derivative or modified version of it, to third parties as a hosted or managed service in its own right, whether for a fee or free of charge. A service is offered in its own right when the use of the Licensed Work itself is what third parties sign up for. This requires a separate commercial license from the Licensor.
+
+"Installation" means one deployment of the Licensed Work with its own database. "Publication" means one Ghost site connected to an Installation.
 
 **Change Date:** Four years from the date of the first publicly available distribution of a specific version of the Licensed Work.
 
 **Change License:** Apache License, Version 2.0
 
----
+For information about alternative licensing arrangements for the Licensed Work, please contact the Licensor at [team@payglue.io](mailto:team@payglue.io).
 
-For information about alternative licensing arrangements for the Licensed Work, please contact the Licensor.
-
-**Notice**
+## Notice
 
 The Business Source License (this document, or the "License") is not an Open Source license. However, the Licensed Work will eventually be made available under an Open Source License, as stated in this License.
 
-License or exception text may include "Additional Use Grant," "Change Date," and "Change License" parameters as specified above.
-
-**Terms**
+## Terms
 
 The Licensor hereby grants you the right to copy, modify, create derivative works, redistribute, and make non-production use of the Licensed Work. The Licensor may make an Additional Use Grant, above, permitting limited production use.
 
@@ -44,24 +50,29 @@ This License does not grant you any right in any trademark or logo of Licensor o
 
 TO THE EXTENT PERMITTED BY APPLICABLE LAW, THE LICENSED WORK IS PROVIDED ON AN "AS IS" BASIS. LICENSOR HEREBY DISCLAIMS ALL WARRANTIES AND CONDITIONS, EXPRESS OR IMPLIED, INCLUDING (WITHOUT LIMITATION) WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, AND TITLE.
 
-**MariaDB hereby grants you permission to use this License's text to license your works, and to refer to it using the trademark "Business Source License", as long as you comply with the Covenants of Licensor below.**
+MariaDB hereby grants you permission to use this License's text to license your works, and to refer to it using the trademark "Business Source License", as long as you comply with the Covenants of Licensor below.
 
-**Covenants of Licensor**
+## Covenants of Licensor
 
 In consideration of the right to use this License's text and the "Business Source License" name and trademark, Licensor covenants to MariaDB, and to all other recipients of the licensed work to be provided by Licensor:
 
 1. To specify as the Change License the GPL Version 2.0 or any later version, or a license that is compatible with GPL Version 2.0 or a later version, where "compatible" means that software provided under the Change License can be included in a program with software provided under GPL Version 2.0 or a later version. Licensor may specify additional Change Licenses without limitation.
 
-2. To either: (a) specify an additional grant of rights to use that does not impose any additional restriction on the right granted in this License, as the Additional Use Grant; or (b) insert the text "None" to specify a Change Date.
+2. To either: (a) specify an additional grant of rights to use that does not impose any additional restriction on the right granted in this License, as the Additional Use Grant; or (b) insert the text "None".
 
-3. Not to modify this License in any other way.
+3. To specify a Change Date.
+
+4. Not to modify this License in any other way.
 
 ---
 
-## FAQ (Plain-Language Summary, not part of the license)
+## In plain language (not part of the license)
 
-- **Can I look at the PayGlue source code?** Yes, always.
-- **Can I self-host PayGlue for myself, my company, or a client, on my own infrastructure?** Yes, including for production/commercial use, as long as you're not offering it as a hosted service to others.
-- **Can I fork PayGlue and offer it as a competing hosted SaaS?** Not without a commercial license from the Licensor.
-- **Will PayGlue eventually become fully open source?** Yes. Each version automatically converts to Apache License 2.0 four years after its first public release.
-- **Can I contribute to PayGlue?** Yes. Contributors sign the [Individual Contributor License Agreement](ICLA.md) once, on their first pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Can I read the source code?** Yes, all of it.
+- **Can I run PayGlue OS for myself, my company or my clients?** Yes, also commercially. One publication per installation is free, with all features. More need a licence key.
+- **What happens when my licence ends?** Everything you set up keeps running. Only new publications have to wait for a new licence.
+- **Can I change the code?** Yes.
+- **Can I offer PayGlue OS as a hosted service that others sign up for?** Not without a separate commercial license from us. Write to [team@payglue.io](mailto:team@payglue.io) and tell us what you have in mind. We decide on each request.
+- **Does it become open source?** Yes. Each version changes to the Apache License 2.0 four years after its first public release.
+- **Which terms apply to versions before 2.0.0?** The license file that came with them.
+- **Can I contribute?** Yes, see [CONTRIBUTING.md](CONTRIBUTING.md).

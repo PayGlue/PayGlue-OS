@@ -31,7 +31,7 @@ def test_a_failing_job_does_not_stop_the_others(monkeypatch: pytest.MonkeyPatch,
 
     def fake(name, **kw):
         ran.append(name)
-        if name == "expire_tester_access":
+        if name == "purge_expired_logs":
             raise RuntimeError("boom")
 
     monkeypatch.setattr(module, "call_command", fake)
@@ -40,7 +40,7 @@ def test_a_failing_job_does_not_stop_the_others(monkeypatch: pytest.MonkeyPatch,
         call_command("run_nightly_jobs")
 
     assert ran == _installed_jobs()
-    assert "expire_tester_access" in str(exc.value)
+    assert "purge_expired_logs" in str(exc.value)
     assert "boom" in capsys.readouterr().err
 
 
@@ -50,21 +50,20 @@ def test_dry_run_reaches_only_jobs_that_take_it(monkeypatch: pytest.MonkeyPatch)
 
     call_command("run_nightly_jobs", "--dry-run")
 
-    assert seen["send_lifecycle_emails"].get("dry_run") is True
+    assert seen["end_paid_periods"].get("dry_run") is True
     assert "dry_run" not in seen["purge_expired_logs"]
 
 
 def test_a_job_that_is_not_installed_is_skipped_quietly(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
-    """The published tree ships without the support status sync."""
     ran: list[str] = []
     monkeypatch.setattr(module, "call_command", lambda name, **kw: ran.append(name))
-    installed = {name: "payglue_backend.tenants" for name, _ in module.JOBS if name != "sync_support_statuses"}
+    installed = {name: "payglue_backend.tenants" for name, _ in module.JOBS if name != "purge_test_members"}
     monkeypatch.setattr(module, "get_commands", lambda: installed)
 
     call_command("run_nightly_jobs")
 
-    assert "sync_support_statuses" not in ran
+    assert "purge_test_members" not in ran
     assert len(ran) == len(module.JOBS) - 1
     out = capsys.readouterr().out
-    assert "sync_support_statuses: not installed, skipped" in out
+    assert "purge_test_members: not installed, skipped" in out
     assert "nightly jobs done" in out

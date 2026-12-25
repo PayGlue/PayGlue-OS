@@ -64,7 +64,7 @@ def _auth_headers(
     return {"HTTP_AUTHORIZATION": "Bearer stub.header.signature"}
 
 
-def test_team_and_billing_mutations_emit_audit_events(
+def test_team_mutations_emit_audit_events(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client = Client()
@@ -85,7 +85,7 @@ def test_team_and_billing_mutations_emit_audit_events(
 
     update_response = client.patch(
         f"/t/tenant-a/api/v1/team/{membership_id}",
-        data={"role": TenantMembership.Role.BILLING_ADMIN},
+        data={"role": TenantMembership.Role.SUPPORT_READONLY},
         content_type="application/json",
         **headers,
     )
@@ -96,19 +96,6 @@ def test_team_and_billing_mutations_emit_audit_events(
     )
     assert delete_response.status_code == 204
 
-    billing_response = client.put(
-        "/t/tenant-a/api/v1/billing",
-        data={
-            "legal_name": "Acme GmbH",
-            "billing_email": "finance@example.com",
-            "country_code": "DE",
-            "tax_id": "DE123456789",
-        },
-        content_type="application/json",
-        **headers,
-    )
-    assert billing_response.status_code == 200
-
     event_types = list(
         PublicAuditEvent.objects.filter(tenant__slug="tenant-a")
         .order_by("id")
@@ -118,7 +105,6 @@ def test_team_and_billing_mutations_emit_audit_events(
         PublicAuditEvent.EventType.TEAM_MEMBER_CREATED,
         PublicAuditEvent.EventType.TEAM_MEMBER_ROLE_UPDATED,
         PublicAuditEvent.EventType.TEAM_MEMBER_REMOVED,
-        PublicAuditEvent.EventType.BILLING_PROFILE_UPDATED,
     ]
 
 

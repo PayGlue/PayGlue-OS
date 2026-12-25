@@ -85,14 +85,20 @@ describe('deliveryHealth (PG-402: words only, the backend decides)', () => {
     expect(overallHealth(retrying)).toEqual({ tone: 'warn', text: '2 deliveries retrying' })
     expect(providerHealth(providerCounts(retrying, 'polar')).note).toBe('2 deliveries retrying')
 
-    expect(overallHealth(summary({ counts: counts({ scheduled: 3, rejected: 1, test: 1 }) }))).toEqual({
+    expect(overallHealth(summary({ counts: counts({ delivered: 4, scheduled: 3, rejected: 1, test: 1 }) }))).toEqual({
       tone: 'good',
       text: 'Every purchase reached Ghost',
     })
   })
 
-  it('treats a missing summary as healthy, not as an error', () => {
-    expect(overallHealth(null).tone).toBe('good')
+  it('praises nothing before the first purchase', () => {
+    const none = { tone: 'neutral', text: 'No purchases yet' }
+    expect(overallHealth(null)).toEqual(none)
+    expect(overallHealth(summary())).toEqual(none)
+    expect(overallHealth(summary({ counts: counts({ test: 1, rejected: 2 }) }))).toEqual(none)
+  })
+
+  it('treats a missing summary as empty, not as an error', () => {
     expect(providerCounts(null, 'polar').needs_you).toBe(0)
   })
 })

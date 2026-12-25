@@ -3,13 +3,17 @@
 
 # Setup Guide
 
-Step-by-step instructions for connecting Ghost, payment providers, and deploying the Cloudflare Worker proxy.
+Step-by-step instructions for running PayGlue OS on your own server and for connecting Ghost and your payment providers.
 
 ---
 
 ## Contents
 
+- [On a server](#on-a-server)
+- [Updates and backups](#updates-and-backups)
+- [Updating from version 1](#updating-from-version-1)
 - [Signing in](#signing-in)
+- [Publications](#publications)
 - [Infrastructure overview](#infrastructure-overview)
 - [Ghost connection](#ghost-connection)
 - [Polar](#polar)
@@ -18,100 +22,241 @@ Step-by-step instructions for connecting Ghost, payment providers, and deploying
 
 ---
 
-## Signing in
+## On a server
 
-You choose this once, on the first run, and it is the only part of PayGlue that
-works differently depending on how you run it. Everything else, including
-running several publications of your own, is the same either way.
-
-### Accounts kept by this installation
-
-The default. `LOCAL_AUTH_ENABLED=1`, which is what `docker-compose.yml` sets, and
-nothing else to configure. The first time you open the dashboard it asks you to
-create an account, and that screen closes for good the moment one exists.
-
-The check for that is a count of the rows in your database, not a flag the
-browser sends. An installation that faces the internet with an open
-registration endpoint is the easiest way there is to lose it, so there is no way
-to reopen that screen short of emptying the table yourself.
-
-Everyone after the first person arrives by invitation.
-
-**Configure outbound mail, or accept the consequence.** A password reset is sent
-by email. Without a working mail setup, a forgotten password can only be fixed
-from the command line:
+You need a server with Docker, 2 GB of memory for the build, and a domain or
+subdomain whose DNS entry points to it.
 
 ```bash
-docker compose exec web python manage.py shell -c "
-from payglue_backend.tenants.models import UserProfile
-from payglue_backend.authn import local_identity
-local_identity.set_password(UserProfile.objects.get(email='you@example.com'), 'a-new-password')
-"
+git clone https://github.com/PayGlue/PayGlue-OS.git
+cd PayGlue-OS
+sh scripts/create-env.sh pay.your-domain.com --https
+docker compose up -d --build
 ```
 
-That is fine on your own machine. On a server with other people on it, set
-`RESEND_API_KEY` or point `EMAIL_BACKEND` at your own SMTP before you invite
-anybody.
+Open `https://pay.your-domain.com` right away and go through the setup. The first
+account created is the administrator, whoever creates it.
 
-**What you do not get:** authenticator apps, magic links, and sign-in with
-Google or GitHub. Those are features of a hosted identity provider, and half an
-implementation would be worse than none, so the dashboard leaves those sections
-out entirely rather than showing buttons that fail. Confirming something
-destructive still asks for a second factor: it falls back to a one-time code by
-email.
+One address serves everything: the dashboard, the API, the webhooks of your
+payment providers and the scripts your Ghost site loads. The database and the
+queue have no port on the server at all.
+
+### With your own reverse proxy
+
+Leave out `--https`. PayGlue then listens on `127.0.0.1:5173`, for that machine
+only. Send the whole domain there, without picking paths. For nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:5173;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+
+For Caddy, `reverse_proxy 127.0.0.1:5173` is all it takes. If the proxy runs on
+another machine, set `BIND_ADDRESS` in `.env` to the private address of this one.
+
+### Try it
+
+```bash
+curl https://pay.your-domain.com/health
+```
+
+answers with `"status": "ok"` when the database, the queue and the worker are
+running. If the answer is a web page, your proxy sends the request to something
+else, and webhooks would not arrive either.
+
+### Webhooks on your own computer
+
+A payment provider cannot reach `localhost`. To test a real purchase before you
+have a server, open a tunnel, for example with
+[Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/):
+
+```bash
+cloudflared tunnel --url http://localhost:5173
+```
+
+It prints an address like `https://some-words.trycloudflare.com`. Give the provider
+the webhook address from the dashboard, with the address of the tunnel in place of
+`http://localhost:5173`. The tunnel is public while it runs and gets a new address
+every time, so stop it when you are done testing.
+
+PayGlue enters the address at Gumroad and Digistore24 itself. Before you connect
+one of these two, set `PUBLIC_API_BASE_URL` in `.env` to the address of the tunnel
+and run `docker compose up -d`.
+
+---
+
+## Updates and backups
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+The database is brought up to date on start. Make a backup first:
+
+```bash
+docker compose exec -T postgres pg_dump -U postgres ghost_glue > payglue.sql
+```
+
+A backup is only complete with your `.env`. It holds the key the stored
+credentials are encrypted with, and nobody can recover it for you.
+
+---
+
+## Updating from version 1
+
+The compose file of version 1 started development servers. That one is now
+`docker-compose.dev.yml`, and `docker-compose.yml` is made for real use. Your
+data stays where it is, as long as you update in the same folder.
+
+```bash
+docker compose exec -T postgres pg_dump -U postgres ghost_glue > payglue-v1.sql
+docker compose down
+git pull
+sh scripts/create-env.sh
+docker compose up -d --build
+```
+
+On a server, add your domain to the script as described above.
+
+What is different:
+
+- **Keys.** PayGlue does not start with a key everybody knows any more. Version 1
+  used one from the compose file if `CREDENTIAL_ENCRYPTION_KEY` was empty. The
+  script creates your own and tells you if you have to move stored credentials to
+  it. Everybody signs in again once.
+- **Ports.** Everything is on port 5173, and only this machine reaches it. Port
+  8000 is gone. If a reverse proxy or a webhook address points there, send it to
+  5173. The addresses themselves stay the same.
+- **The database is closed.** Up to 1.0.10 the ports of Postgres and Redis were
+  open on every network interface, with a well known password or none. If your server was
+  reachable from the internet without a firewall in front of Docker, create new
+  API keys in Ghost and at your payment providers, and change your password.
+- **Accounts.** Installations with Supabase sign-in: see
+  [below](#coming-from-an-installation-with-supabase-sign-in).
+
+---
+
+## Signing in
+
+The first time you open the dashboard, a short setup takes you through five
+steps:
+
+1. **Where PayGlue runs**: on your own computer to try it out, or on a server,
+   and the address of the dashboard. Links in mails point there.
+2. **Your account.** Accounts live in your installation, there is nothing to sign
+   up for anywhere else. The first account is the administrator.
+3. **Email**: SMTP, Resend or Brevo, with a test mail. Or later.
+4. **Notices**: who hears about problems, and whether a daily summary goes out.
+5. **Your first publication**: its name, the address of your Ghost and an Admin
+   API key. You can skip this one.
+
+If you close the page, it goes on where you stopped. Everything except the
+account can be changed later under **Settings > System**.
+
+Creating the first account closes for good the moment one exists. The check for
+that is a count of the rows in your database, not a flag the browser sends. An
+installation that faces the internet with an open registration endpoint is the
+easiest way there is to lose it, so there is no way to reopen that step short of
+emptying the table yourself.
+
+Everyone after the first person arrives by invitation: they get an email with a
+link to set their password.
+
+### Outgoing mail
+
+Invitations, password links, alerts about failed deliveries, and the codes that
+confirm a change of ownership or a deleted account all go out by email. Your
+readers never get mail from PayGlue, Ghost sends theirs.
+
+The setup asks how to send it, and **Settings > System** changes it later. The
+password or API key is stored encrypted. Many hosting providers block outgoing
+SMTP. Resend and Brevo use HTTPS and work there too.
+
+If you keep your configuration in the environment, `.env.example` lists the
+variables. What is saved in the dashboard wins over them. To try things out
+without a mail account, set
+`EMAIL_BACKEND=payglue_backend.core.console_email.PlainConsoleEmailBackend`.
+Mails then show up in the log, links included: `docker compose logs web celery`.
+
+### Nightly jobs and the daily summary
+
+The worker in the compose file runs them: it is started with `--beat`. Only one
+worker may be, otherwise they run twice. If you have a scheduler of your own,
+leave `--beat` out and run `python manage.py run_nightly_jobs` from there once a
+night. The daily summary needs `--beat`.
+
+Without working mail, a forgotten password can still be replaced on the server:
+
+```bash
+docker compose exec web python manage.py set_account_password you@example.com
+```
+
+### Passwords
 
 Passwords are checked against Django's standard validators. At least ten
 characters, not entirely numeric, not too close to your email address, and not
 one of the twenty thousand that appear in every leak.
 
-### A hosted identity provider
+### Coming from an installation with Supabase sign-in
 
-Set `LOCAL_AUTH_ENABLED=0` and point the backend at your own Supabase project,
-or any issuer that publishes a JWKS endpoint:
+Version 2.0 signs people in with the accounts it keeps itself. Your
+publications, connections and team stay as they are. Nobody has a password here
+yet, so everyone opens **Forgot your password?** once and sets one through the
+link in the mail, or you set the first one on the server with the command above.
 
-```bash
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_JWKS_URL=https://your-project.supabase.co/auth/v1/.well-known/jwks.json
-```
+---
 
-The dashboard needs two more, and these are read **when it is built**, not when
-it runs, so they belong in `frontend/.env` and take effect after a rebuild:
+## Publications
 
-```bash
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-publishable-key
-```
+An installation starts as the Community edition: one publication, free, with
+every feature. The limit counts publications, nothing inside them:
+products, members, team and deliveries are not limited. An installation that
+already has more keeps all of them running, it only cannot add another one.
 
-The publishable key is the one meant for the browser and ships inside the
-bundle. The service role key does not belong here.
+More publications need a licence, Growth for up to 5 or Agency without a limit.
+It is the same software, so there is nothing to reinstall. **Editions** in the
+dashboard has the offers, and the account that set up the installation can buy
+one or enter a key there. An installation at `localhost` counts as a local one
+and stays at one. If your server is reached under such an address, set
+`INSTALLATION_MODE=server`.
 
-With this you get authenticator apps, magic links, and social sign-in, and you
-create your first account in the provider itself rather than in the wizard.
+### What leaves your server
 
-### Switching later
+- **Without a licence**, nothing is sent to us.
+- **With a licence**, `license.payglue.io` is asked when the end date is reached,
+  before another publication is added and when somebody opens **Editions**. It gets the key and a random
+  installation id. Buying also sends the edition and the address of your
+  dashboard, so the checkout can bring you back. Moving a key from another
+  installation also sends the email address it was bought with.
+- **The update check** reads the public releases of this repository from GitHub,
+  at most once a day and only when somebody opens the dashboard. It sends nothing
+  about your installation and never installs anything. The switch is in the
+  release history, behind the logo.
 
-Both are the same application, so switching is a configuration change and a
-restart. What does not travel is the accounts: a password kept here is not
-known to a hosted provider, and the other way round. Whoever signed in one way
-signs up again the other way.
+When a licence ends, nothing is switched off. Every publication keeps running,
+you only cannot add another one until it is renewed.
 
 ---
 
 ## Infrastructure overview
 
-PayGlue needs four things running before you connect any payment provider:
+The compose file brings everything along. To host the parts yourself, PayGlue
+needs these three:
 
 | Component | Purpose | Recommended options |
 |---|---|---|
 | PostgreSQL | Main database | Neon (free tier), Supabase (free tier), Railway, self-hosted |
 | Redis | Celery task queue and cache | Upstash (free tier), Railway, self-hosted |
-| Auth (JWT/JWKS) | Dashboard login | Supabase Auth (free tier), self-hosted GoTrue |
 | Backend host | Runs Django + Celery | Railway, Render, Fly.io, any VPS with Docker |
 
-For a fully local setup, `docker compose up` brings up PostgreSQL and Redis automatically. You still need a JWT issuer for dashboard auth — Supabase free tier covers this without additional cost.
-
-Both can only be reached from the machine they run on. They have a well known password
-or none, so do not publish their ports on another address.
+On such hosting, set the variables from the last section of `.env.example`. The
+dashboard is a static site (`npm run build` in `frontend`, with
+`VITE_API_BASE_URL` set to the address of the backend).
 
 ### Deployment tips
 
@@ -121,7 +266,7 @@ or none, so do not publish their ports on another address.
 
 **Fly.io** gives you more control over regions and is well-suited if you want your backend close to your Ghost instance geographically.
 
-**VPS (Hetzner, DigitalOcean, Contabo, etc.)** is the most private option. Run everything with Docker Compose. You manage updates and restarts yourself, but nothing runs on someone else's platform.
+**VPS (Hetzner, DigitalOcean, Contabo, etc.)** is the most private option. Run everything with Docker Compose, see [On a server](#on-a-server). You manage updates and restarts yourself, but nothing runs on someone else's platform.
 
 ---
 
@@ -133,20 +278,19 @@ or none, so do not publish their ports on another address.
 - Ghost Admin API key (created in Ghost Admin under Integrations)
 - The web address of that Ghost. PayGlue refuses `localhost` and every name that
   leads to a private address. If your Ghost runs in the same private network,
-  add its host name to `GHOST_PRIVATE_HOSTS`. The Ghost in `docker-compose.yml`
-  is already in there.
+  add its host name to `GHOST_PRIVATE_HOSTS`.
 
 ### Steps
 
 1. In Ghost Admin, go to **Settings > Integrations > Add custom integration**
 2. Give it a name (e.g. "PayGlue") and copy the **Admin API key**
-3. In the PayGlue dashboard, open **Settings > Ghost Connection**
+3. In the PayGlue dashboard, open **Connections > Ghost CMS**
 4. Enter your Ghost site URL (e.g. `https://yourblog.com`) and the Admin API key
-5. Click **Verify** — PayGlue checks that the PayGlue script tag is present in your Ghost theme
+5. Save, then click **Run health check**. PayGlue checks that it can reach your Ghost site with the key
 
 ### Install the header script
 
-PayGlue needs a small script tag in your Ghost theme's `<head>`. Go to **Settings > Installation** in the PayGlue dashboard to get your snippet, then add it to your Ghost theme via **Ghost Admin > Settings > Code injection > Site header**.
+PayGlue needs a small script tag in your Ghost theme's `<head>`. Go to **Features > Header Script** in the PayGlue dashboard to get your snippet, then add it to your Ghost theme via **Ghost Admin > Settings > Code injection > Site header**.
 
 ---
 
@@ -168,7 +312,7 @@ PayGlue needs a small script tag in your Ghost theme's `<head>`. Go to **Setting
    - Copy the **webhook secret**
 3. In the PayGlue dashboard, open **Connections > Polar**
 4. Enter your API token and webhook secret, then save
-5. Go to **Mappings** and map each Polar product to a Ghost membership tier
+5. Go to **Analytics > Product Mapping** and map each Polar product to a Ghost membership tier
 
 ---
 
@@ -187,21 +331,22 @@ PayGlue needs a small script tag in your Ghost theme's `<head>`. Go to **Setting
    - Copy the **Client ID** and **Client Secret**
 3. In the PayGlue dashboard, open **Connections > PayPal**
 4. Enter your Client ID and Client Secret, then save
-5. PayGlue generates a webhook URL — copy it
+5. PayGlue generates a webhook URL. Copy it
 6. Back in the PayPal developer dashboard, go to your app and add the webhook URL
    - Events to enable: `BILLING.SUBSCRIPTION.ACTIVATED`, `BILLING.SUBSCRIPTION.CANCELLED`, `BILLING.SUBSCRIPTION.EXPIRED`
    - Copy the **Webhook ID** shown after saving
 7. Enter the Webhook ID in the PayGlue dashboard and save
-8. Go to **Mappings** and map each PayPal subscription plan to a Ghost membership tier
+8. Go to **Analytics > Product Mapping** and map each PayPal subscription plan to a Ghost membership tier
 
-> Customers must have a PayPal account to subscribe. PayPal is a payment processor, not a product platform — buyers complete checkout at `paypal.com` and are redirected back afterward.
+> Customers must have a PayPal account to subscribe. PayPal is a payment processor, not a product platform. Buyers complete checkout at `paypal.com` and are redirected back afterward.
 
 ---
 
 ## Cloudflare Worker proxy
 
-Optional. Payment providers need a public address for your backend, and any
-reverse proxy with HTTPS gives them one. Put that address into
+Optional, and not needed with the compose file. If the backend is hosted apart from
+the dashboard, payment providers need a public address for it, and any reverse
+proxy with HTTPS gives them one. Put that address into
 `PUBLIC_API_BASE_URL` for the backend and `VITE_PUBLIC_API_BASE_URL` for the
 dashboard, so the webhook addresses it shows are the ones providers can reach.
 
@@ -224,8 +369,7 @@ backend.
 2. Edit `wrangler.toml` with your values:
    ```toml
    [vars]
-   SUPABASE_PROJECT_REF = "your-supabase-project-ref"
-   RAILWAY_BACKEND_URL  = "https://your-backend.example.com"
+   RAILWAY_BACKEND_URL = "https://your-backend.example.com"
 
    [[routes]]
    pattern = "api.your-domain.com/*"

@@ -11,6 +11,7 @@ import { DELIVERY_LABELS, DELIVERY_TONES, TONE_TAG, providerLabel } from '../lib
 import { buildEventsLogMarkdown } from '../lib/exportEventsLog'
 import { useSessionStore } from '../stores/session'
 import type { AuditEvent, DeliveryState, WebhookEvent } from '../types/api'
+import { PRODUCT } from '../lib/product'
 
 const session = useSessionStore()
 const route = useRoute()
@@ -145,10 +146,10 @@ const filterChips = computed(() => {
 })
 
 const filterNotes: Partial<Record<StatusFilter, string>> = {
-  needs_you: 'PayGlue will not try these again by itself. Fix the cause, then replay.',
-  retrying: 'PayGlue tries these again on its own. Nothing to do yet.',
+  needs_you: `${PRODUCT} will not try these again by itself. Fix the cause, then replay.`,
+  retrying: `${PRODUCT} tries these again on its own. Nothing to do yet.`,
   skipped: 'Nothing had to change in Ghost. Open an event to see why.',
-  scheduled: 'Access that ends when a cancelled subscription runs out. PayGlue runs these on the day.',
+  scheduled: `Access that ends when a cancelled subscription runs out. ${PRODUCT} runs these on the day.`,
   rejected: 'The signature or token did not match. Check the webhook secret on the provider\'s connection page.',
   test: 'Test purchases that did not reach Ghost. Nothing a reader paid for is missing.',
 }
@@ -208,16 +209,16 @@ const nextStep = (event: WebhookEvent): string => {
   const error = event.last_error.toLowerCase()
   if (event.delivery_state === 'retrying') {
     return event.next_attempt_at
-      ? `PayGlue tries again at ${formatTs(event.next_attempt_at)}. Nothing to do yet.`
-      : 'PayGlue tries again shortly. Nothing to do yet.'
+      ? `${PRODUCT} tries again at ${formatTs(event.next_attempt_at)}. Nothing to do yet.`
+      : `${PRODUCT} tries again shortly. Nothing to do yet.`
   }
   if (error.includes('ghost')) {
-    return 'PayGlue could not reach your Ghost site. Check the Ghost URL on Connections > Ghost CMS, then replay.'
+    return `${PRODUCT} could not reach your Ghost site. Check the Ghost URL on Connections > Ghost CMS, then replay.`
   }
   if (error.includes('signature') || error.includes('secret') || error.includes('token')) {
     return `The delivery could not be verified. Check the webhook secret on Connections > ${providerLabel(event.provider)}, then have ${providerLabel(event.provider)} send it again.`
   }
-  if (event.delivery_state === 'needs_you') return 'PayGlue will not try this again by itself. Fix the cause, then replay.'
+  if (event.delivery_state === 'needs_you') return `${PRODUCT} will not try this again by itself. Fix the cause, then replay.`
   return ''
 }
 

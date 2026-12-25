@@ -7,6 +7,7 @@ import AppShell from '../components/AppShell.vue'
 import { PageHeader, UiCard, UiButton, ProviderLogo } from '../components/ui'
 import { ApiHttpError, getGhostStripeStatus, getIntegrationConfig } from '../lib/api'
 import { useSessionStore } from '../stores/session'
+import { PRODUCT } from '../lib/product'
 
 const session = useSessionStore()
 const ghostConnected = ref(false)
@@ -35,7 +36,7 @@ const load = async () => {
 const steps = [
   { title: 'Open Ghost Admin', body: 'Go to your Ghost Admin panel and navigate to <strong>Settings</strong> and then <strong>Membership</strong>.' },
   { title: 'Click "Connect with Stripe"', body: 'Ghost walks you through a short OAuth flow with Stripe. No API keys needed. This only takes a minute.' },
-  { title: 'Come back here', body: 'Once connected in Ghost, reload this page. PayGlue detects the connection automatically and will start granting complimentary paid memberships on purchase.' },
+  { title: 'Come back here', body: `Once connected in Ghost, reload this page. ${PRODUCT} detects the connection automatically and will start granting complimentary paid memberships on purchase.` },
 ]
 
 onMounted(load)
@@ -46,7 +47,7 @@ onMounted(load)
     <div class="space-y-5">
       <PageHeader
         title="Stripe"
-        description="PayGlue does not connect to Stripe directly. Stripe is connected inside your Ghost blog and enables native paid member access (comped memberships)."
+        :description="`${PRODUCT} does not connect to Stripe directly. Stripe is connected inside your Ghost blog and enables native paid member access (comped memberships).`"
       >
         <template #actions>
           <ProviderLogo provider="stripe" size="md" />
@@ -56,7 +57,7 @@ onMounted(load)
       <!-- Ghost not connected yet -->
       <div v-if="!loading && !ghostConnected" class="rounded-2xl border border-amber-200 bg-amber-50 p-5 shadow-sm dark:border-amber-500/30 dark:bg-amber-500/10">
         <p class="text-sm font-medium text-amber-800 dark:text-amber-300">Ghost CMS not connected yet</p>
-        <p class="mt-1 text-xs text-amber-700 dark:text-amber-400">Connect your Ghost blog first. PayGlue will then check automatically whether Stripe is set up in Ghost.</p>
+        <p class="mt-1 text-xs text-amber-700 dark:text-amber-400">Connect your Ghost blog first. {{ PRODUCT }} will then check automatically whether Stripe is set up in Ghost.</p>
         <UiButton class="mt-3" variant="primary" :to="`/t/${session.activeTenantSlug}/connection/ghost`">Connect Ghost CMS</UiButton>
       </div>
 
@@ -70,7 +71,7 @@ onMounted(load)
           <div>
             <p class="text-sm font-medium text-emerald-800 dark:text-emerald-300">Stripe is connected in Ghost</p>
             <p v-if="stripeStatus.display_name" class="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">Account: {{ stripeStatus.display_name }}</p>
-            <p class="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">Customers who buy through PayGlue receive a complimentary paid membership in Ghost. Native content gating works.</p>
+            <p class="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400">Customers who buy through {{ PRODUCT }} receive a complimentary paid membership in Ghost. Native content gating works.</p>
           </div>
         </div>
 
@@ -89,7 +90,7 @@ onMounted(load)
       </UiCard>
 
       <!-- How-to -->
-      <UiCard title="How to connect Stripe in Ghost" description="Stripe is managed directly inside Ghost. You do not need to enter any Stripe API keys in PayGlue.">
+      <UiCard title="How to connect Stripe in Ghost" :description="`Stripe is managed directly inside Ghost. You do not need to enter any Stripe API keys in ${PRODUCT}.`">
         <div class="space-y-2.5">
           <div
             v-for="(step, i) in steps"

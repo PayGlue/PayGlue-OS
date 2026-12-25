@@ -18,18 +18,12 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
+from payglue_backend.authn import local_identity
 from payglue_backend.tenants.models import (
-    BillingProfile,
     PublicAuditEvent,
     Tenant,
     TenantMembership,
     UserProfile,
-)
-from payglue_backend.tenants.supabase_admin import (
-    SupabaseAdminError,
-    create_supabase_user,
-    get_supabase_user_by_email,
-    update_supabase_user_password,
 )
 from payglue_backend.webhooks.models import (
     BuyButton,
@@ -73,7 +67,6 @@ class Command(BaseCommand):
         with transaction.atomic():
             owner_membership = TenantMembership.objects.get(tenant=tenant, role=TenantMembership.Role.OWNER)
             self._seed_team(tenant)
-            self._seed_billing(tenant)
             self._seed_integrations(tenant)
             self._seed_mappings(tenant)
             self._seed_webhook_events(tenant)
@@ -88,22 +81,12 @@ class Command(BaseCommand):
 
     def _create_tenant_and_owner(self):
         password = secrets.token_urlsafe(10)
-        try:
-            supabase_user_id = create_supabase_user(DEMO_OWNER_EMAIL, password)
-        except SupabaseAdminError as exc:
-            if "email_exists" not in str(exc):
-                self.stdout.write(self.style.ERROR(f"Could not create Supabase user, aborting: {exc}"))
-                raise
-            supabase_user_id = get_supabase_user_by_email(DEMO_OWNER_EMAIL)
-            if not supabase_user_id:
-                self.stdout.write(self.style.ERROR(f"Supabase reports {DEMO_OWNER_EMAIL} exists but lookup found nothing, aborting."))
-                raise
-            update_supabase_user_password(supabase_user_id, password)
-            self.stdout.write(self.style.WARNING(f"{DEMO_OWNER_EMAIL} already existed in Supabase, reset its password instead."))
-
-        profile, _ = UserProfile.objects.get_or_create(
-            firebase_uid=supabase_user_id, defaults={"email": DEMO_OWNER_EMAIL}
-        )
+        profile = UserProfile.objects.filter(email=DEMO_OWNER_EMAIL).first()
+        if profile is None:
+            profile = local_identity.create_user(DEMO_OWNER_EMAIL, password)
+        else:
+            local_identity.set_password(profile, password)
+            self.stdout.write(self.style.WARNING(f"{DEMO_OWNER_EMAIL} already existed, reset its password instead."))
         tenant = Tenant(slug=DEMO_SLUG, schema_name=DEMO_SLUG)
         tenant.full_clean()
         tenant.save()
@@ -138,42 +121,6 @@ class Command(BaseCommand):
                 email=email, defaults={"firebase_uid": f"demo-{secrets.token_hex(8)}"}
             )
             TenantMembership.objects.get_or_create(tenant=tenant, user_profile=profile, defaults={"role": role})
-
-    def _seed_billing(self, tenant):
-        BillingProfile.objects.update_or_create(
-            tenant=tenant,
-            defaults={
-                "legal_name": "Northwind Press GmbH",
-                "billing_email": "billing@northwind.press",
-                "country_code": "DE",
-                "tax_id": "DE123456789",
-            },
-        )
-
-    # Plausible-looking but obviously fake values. The demo tenant exists for
-    # screenshots and webinars, so the connection pages have to look filled in
-    # -- an empty Ghost card photographs like a broken product. Nothing here
-    # reaches a real service: the tokens are visibly demo strings, and Ghost
-    # points at demo.payglue.io.
-    DEMO_CREDENTIALS = {
-        "cms": {
-            "api_base_url": "https://demo.payglue.io",
-            "admin_api_key": "6f1e9c0b2a7d4e8f3b5c1a90:"
-            + "d4c3b2a1908f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b3a2918f7e6d5c4b",
-        },
-        "polar": {
-            "api_key": "polar_oat_DEMOxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-            "webhook_secret": "whsec_demo_polar_0000000000",
-        },
-        "paypal": {
-            "client_id": "AeDEMOclientid0000000000000000000000000000000000",
-            "client_secret": "EDEMOsecret000000000000000000000000000000000000",
-        },
-        "digistore24": {
-            "api_key": "123456-DEMOxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-            "webhook_secret": "demo_digistore24_ipn_passphrase",
-        },
-    }
 
     def _seed_integrations(self, tenant):
         from payglue_backend.webhooks.credentials import FernetCipher
@@ -259,7 +206,6 @@ class Command(BaseCommand):
         rows = [
             (PublicAuditEvent.EventType.TEAM_MEMBER_CREATED, "user_profile", 12),
             (PublicAuditEvent.EventType.INTEGRATION_CREDENTIALS_WRITTEN, "integration_config", 9),
-            (PublicAuditEvent.EventType.BILLING_PROFILE_UPDATED, "billing_profile", 5),
             (PublicAuditEvent.EventType.EVENT_REPLAY_REQUESTED, "webhook_inbound_event", 1),
         ]
         for event_type, target_type, days_ago in rows:

@@ -1,18 +1,9 @@
 # Copyright (c) 2026 PayGlue by André Nünninghoff
 # Licensed under the Business Source License 1.1, see LICENSE.md
-#
-# HAND-MAINTAINED in the OSS repo (sync script BACKEND_NEVER_SYNC_PATHS).
-# Identical to the private urls.py minus the admin-console routes. When the
-# private repo gains API routes, port them here by hand with each release.
-from django.urls import include, path, re_path
+from django.urls import path, re_path
 
 from payglue_backend.authn.views import (
-    AccessValidateView,
     AuthSessionView,
-    CheckoutInfoView,
-    CreemCheckoutWebhookView,
-    MfaBackupCodesView,
-    MfaBackupCodeVerifyView,
     StepUpRequestView,
     StepUpVerifyView,
     DeleteAccountView,
@@ -32,31 +23,21 @@ from payglue_backend.http.health import (
     WorkerHealthView,
 )
 from payglue_backend.tenants.views import (
-    BillingProfileView,
-    CreemCancelSubscriptionView,
-    CreemCheckoutSessionView,
-    CreemInvoicesView,
     CreemProductsView,
     DodoProductsView,
     Digistore24ProductsView,
     PatreonProductsView,
-    CreemSubscriptionView,
     GumroadProductsView,
     PaddleProductsView,
     PayPalProductsView,
-    PolarInvoicesView,
     PolarProductsView,
-    PolarSubscriptionView,
     OwnershipTransferActionView,
     OwnershipTransferView,
-    ServicePinView,
-    SupportRequestView,
     TeamCollectionView,
     TeamMembershipDetailView,
     TenantCollectionView,
     TenantDetailView,
     TenantSlugCheckView,
-    TenantUsageView,
 )
 from payglue_backend.webhooks.views import (
     BuyButtonDetailView,
@@ -87,6 +68,17 @@ from payglue_backend.webhooks.views import (
     WebhookIngestView,
 )
 
+from payglue_backend.installation.views import (
+    InstallationView,
+    LicenceCheckoutView,
+    LicenceClaimView,
+    LicencePortalView,
+    LicenceView,
+    ReleasesView,
+    SystemView,
+    TestMailView,
+)
+
 
 urlpatterns = [
     path("health", OverallHealthView.as_view(), name="health-overall"),
@@ -94,22 +86,9 @@ urlpatterns = [
     path("health/cache", CacheHealthView.as_view(), name="health-cache"),
     path("health/worker", WorkerHealthView.as_view(), name="health-worker"),
     path("api/v1/auth/session", AuthSessionView.as_view(), name="auth-session"),
-    path(
-        "api/v1/auth/mfa/backup-codes",
-        MfaBackupCodesView.as_view(),
-        name="auth-mfa-backup-codes",
-    ),
-    path(
-        "api/v1/auth/mfa/backup-codes/verify",
-        MfaBackupCodeVerifyView.as_view(),
-        name="auth-mfa-backup-codes-verify",
-    ),
     path("api/v1/auth/account", DeleteAccountView.as_view(), name="auth-account-delete"),
     path("api/v1/auth/step-up/request", StepUpRequestView.as_view(), name="auth-step-up-request"),
     path("api/v1/auth/step-up/verify", StepUpVerifyView.as_view(), name="auth-step-up-verify"),
-    # Accounts on this server. All six answer 404 unless LOCAL_AUTH_ENABLED,
-    # so an installation using a hosted identity provider behaves as if they
-    # were never wired up.
     path("api/v1/auth/local/status", LocalAuthStatusView.as_view(), name="auth-local-status"),
     path("api/v1/auth/local/token", LocalTokenView.as_view(), name="auth-local-token"),
     path("api/v1/auth/local/bootstrap", LocalBootstrapView.as_view(), name="auth-local-bootstrap"),
@@ -124,9 +103,30 @@ urlpatterns = [
         LocalPasswordResetConfirmView.as_view(),
         name="auth-local-password-reset-confirm",
     ),
-    path("api/v1/auth/access/validate", AccessValidateView.as_view(), name="auth-access-validate"),
-    path("api/v1/auth/access/checkout-info", CheckoutInfoView.as_view(), name="auth-access-checkout-info"),
-    path("api/v1/auth/webhooks/creem-checkout", CreemCheckoutWebhookView.as_view(), name="auth-creem-checkout-webhook"),
+    path("api/v1/installation", InstallationView.as_view(), name="installation"),
+    path("api/v1/installation/releases", ReleasesView.as_view(), name="installation-releases"),
+    path("api/v1/installation/system", SystemView.as_view(), name="installation-system"),
+    path(
+        "api/v1/installation/system/test-mail",
+        TestMailView.as_view(),
+        name="installation-test-mail",
+    ),
+    path("api/v1/installation/licence", LicenceView.as_view(), name="installation-licence"),
+    path(
+        "api/v1/installation/licence/checkout",
+        LicenceCheckoutView.as_view(),
+        name="installation-licence-checkout",
+    ),
+    path(
+        "api/v1/installation/licence/claim",
+        LicenceClaimView.as_view(),
+        name="installation-licence-claim",
+    ),
+    path(
+        "api/v1/installation/licence/portal",
+        LicencePortalView.as_view(),
+        name="installation-licence-portal",
+    ),
     path("api/v1/tenants", TenantCollectionView.as_view(), name="tenant-collection"),
     path("api/v1/tenants/slug-check", TenantSlugCheckView.as_view(), name="tenant-slug-check"),
     re_path(
@@ -163,56 +163,6 @@ urlpatterns = [
         r"^t/(?P<tenant_slug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)/api/v1/team/(?P<membership_id>\d+)/?$",
         TeamMembershipDetailView.as_view(),
         name="tenant-team-membership-detail",
-    ),
-    re_path(
-        r"^t/(?P<tenant_slug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)/api/v1/billing/?$",
-        BillingProfileView.as_view(),
-        name="tenant-billing-profile",
-    ),
-    re_path(
-        r"^t/(?P<tenant_slug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)/api/v1/billing/subscription/?$",
-        PolarSubscriptionView.as_view(),
-        name="tenant-billing-subscription",
-    ),
-    re_path(
-        r"^t/(?P<tenant_slug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)/api/v1/billing/usage/?$",
-        TenantUsageView.as_view(),
-        name="tenant-billing-usage",
-    ),
-    re_path(
-        r"^t/(?P<tenant_slug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)/api/v1/billing/creem-subscription/?$",
-        CreemSubscriptionView.as_view(),
-        name="tenant-billing-creem-subscription",
-    ),
-    re_path(
-        r"^t/(?P<tenant_slug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)/api/v1/billing/creem-invoices/?$",
-        CreemInvoicesView.as_view(),
-        name="tenant-billing-creem-invoices",
-    ),
-    re_path(
-        r"^t/(?P<tenant_slug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)/api/v1/billing/creem-checkout-session/?$",
-        CreemCheckoutSessionView.as_view(),
-        name="tenant-billing-creem-checkout-session",
-    ),
-    re_path(
-        r"^t/(?P<tenant_slug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)/api/v1/billing/creem-cancel-subscription/?$",
-        CreemCancelSubscriptionView.as_view(),
-        name="tenant-billing-creem-cancel-subscription",
-    ),
-    re_path(
-        r"^t/(?P<tenant_slug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)/api/v1/service-pin/?$",
-        ServicePinView.as_view(),
-        name="tenant-service-pin",
-    ),
-    re_path(
-        r"^t/(?P<tenant_slug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)/api/v1/support/requests/?$",
-        SupportRequestView.as_view(),
-        name="tenant-support-requests",
-    ),
-    re_path(
-        r"^t/(?P<tenant_slug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)/api/v1/billing/invoices/?$",
-        PolarInvoicesView.as_view(),
-        name="tenant-billing-invoices",
     ),
     re_path(
         r"^t/(?P<tenant_slug>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)/api/v1/billing/polar-products/?$",

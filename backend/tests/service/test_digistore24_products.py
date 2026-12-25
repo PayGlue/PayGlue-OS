@@ -1,9 +1,4 @@
-"""The Digistore24 products endpoint.
-
-Kept apart from test_tenant_integrations_api.py because its route lives in
-config/urls.py, which PayGlue-OS maintains by hand and gets at release time.
-scripts/sync-oss.sh leaves this file out until then.
-"""
+"""The Digistore24 products endpoint."""
 import pytest
 from django.test import Client
 

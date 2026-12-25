@@ -135,7 +135,7 @@ export const providerHealth = (
   return { tone: 'good', note: 'Connected' }
 }
 
-/** The status pill at the top of the dashboard. */
+/** The status pill at the top of the dashboard, and the card with the same number. */
 export const overallHealth = (
   summary: DeliveryHealthSummary | null,
 ): { tone: Tone; text: string } => {
@@ -144,5 +144,7 @@ export const overallHealth = (
     return { tone: 'bad', text: `${deliveries(counts.needs_you)} ${counts.needs_you === 1 ? 'needs' : 'need'} you` }
   }
   if (counts.retrying > 0) return { tone: 'warn', text: `${deliveries(counts.retrying)} retrying` }
-  return { tone: 'good', text: 'Every purchase reached Ghost' }
+  // "Every purchase" needs at least one, or it praises something that never happened.
+  if (counts.delivered > 0) return { tone: 'good', text: 'Every purchase reached Ghost' }
+  return { tone: 'neutral', text: 'No purchases yet' }
 }

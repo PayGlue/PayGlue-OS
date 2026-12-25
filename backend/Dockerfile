@@ -18,7 +18,6 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY . .
 
 RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
-RUN chown -R appuser:appgroup /app /opt/venv
 
 USER appuser
 

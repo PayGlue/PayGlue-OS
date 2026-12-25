@@ -14,11 +14,11 @@ defineProps<{
 const session = useSessionStore()
 const router = useRouter()
 // null also where there is no price list to send anyone to: a self-hosted
-// build has no plans route (PG-240), and a button leading nowhere is worse
+// build has no editions route (PG-240), and a button leading nowhere is worse
 // than no button. The message itself still explains what was reached.
 const plansUrl = computed(() =>
-  session.activeTenantSlug && router.hasRoute('plans')
-    ? `/t/${session.activeTenantSlug}/plans`
+  session.activeTenantSlug && router.hasRoute('editions')
+    ? `/t/${session.activeTenantSlug}/editions`
     : null,
 )
 </script>
@@ -31,7 +31,7 @@ const plansUrl = computed(() =>
       :to="plansUrl"
       class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-amber-600 px-3 py-1.5 font-semibold text-white hover:opacity-90"
     >
-      View plans and pricing →
+      View editions and prices →
     </RouterLink>
   </div>
 </template>

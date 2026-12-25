@@ -1,16 +1,16 @@
-.PHONY: docker docker-ghost docker-down docker-logs health-check
+.PHONY: docker docker-ghost docker-down docker-logs
+
+# For working on the code. To run PayGlue, use "docker compose up -d --build".
+DEV = docker compose -f docker-compose.dev.yml
 
 docker:
-	docker compose up -d --build
+	$(DEV) up -d --build
 
 docker-ghost:
-	docker compose --profile ghost up -d --build
+	$(DEV) --profile ghost up -d --build
 
 docker-down:
-	docker compose down
+	$(DEV) --profile ghost down
 
 docker-logs:
-	docker compose logs -f web frontend celery postgres redis ghost ghost-db
-
-health-check:
-	bash scripts/health_check.sh
+	$(DEV) --profile ghost logs -f

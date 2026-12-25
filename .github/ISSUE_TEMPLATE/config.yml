@@ -3,9 +3,15 @@ contact_links:
   - name: Security problem
     url: https://github.com/PayGlue/PayGlue-OS/blob/main/SECURITY.md
     about: Please do not open a public issue. SECURITY.md has the private disclosure process.
+  - name: Help with the setup
+    url: https://hub.payglue.io/support
+    about: Ask us in the support area. Only you and our team see the conversation.
+  - name: Ideas and missing payment providers
+    url: https://hub.payglue.io/?board=ideas
+    about: See what others asked for, vote for it or add your own.
   - name: You are using the hosted product
     url: mailto:team@payglue.io
     about: Questions about your own account, billing or a payment that did not go through are faster over email than in a public issue.
   - name: Documentation
-    url: https://docs.payglue.io
-    about: Setup guides and the provider walkthroughs.
+    url: https://docs.payglue.io/hc/en/collections/14-payglue-os
+    about: Setup, settings, editions and updates of your own installation.

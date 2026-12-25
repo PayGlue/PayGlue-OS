@@ -1,11 +1,5 @@
 # Copyright (c) 2026 PayGlue by André Nünninghoff
 # Licensed under the Business Source License 1.1, see LICENSE.md
-#
-# HAND-MAINTAINED in the OSS repo (sync script BACKEND_NEVER_SYNC_PATHS).
-# Derived from the private settings.py minus everything the internal admin
-# console needs (Unfold, django.contrib.admin, sessions, OTP, templates,
-# staticfiles). When the private repo gains env vars or defaults, port them
-# here by hand as part of the next release.
 import json
 import os
 import sys
@@ -33,6 +27,13 @@ if not _secret_key:
         raise RuntimeError(
             "DJANGO_SECRET_KEY environment variable is required and must not be empty."
         )
+# The placeholder from .env.example is public, and this key signs the sign-in
+# tokens. The compose file up to 1.x never read it, so it may still be there.
+if _secret_key.startswith("change-me") and not (DEBUG or _running_tests):
+    raise RuntimeError(
+        "DJANGO_SECRET_KEY is still the placeholder from .env.example. "
+        'Run "sh scripts/create-env.sh", or set a random value of your own.'
+    )
 SECRET_KEY = _secret_key
 
 
@@ -62,17 +63,18 @@ CSRF_TRUSTED_ORIGINS = [
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 
-# HTTPS-only concerns are enforced at the Cloudflare edge; behind the proxy
-# we only turn on the cookie-secure flags and emit HSTS in production (with
-# DEBUG off), so local http development still works. SECURE_SSL_REDIRECT is
-# left off deliberately -- the edge already redirects, and enabling it behind
-# the proxy risks redirect loops.
+# HTTPS-only concerns belong to the proxy in front. Behind it we only turn on the
+# cookie-secure flags and send HSTS (with DEBUG off), so http on localhost still
+# works. SECURE_SSL_REDIRECT is left off: the proxy redirects already, and
+# enabling it here as well risks redirect loops.
+#
+# HSTS covers this host and nothing else. Whoever runs PayGlue on their main
+# domain has other sites below it, and a browser that was told to include those
+# refuses them for a year if they have no certificate.
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 31536000  # 1 year
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-    SECURE_HSTS_PRELOAD = True
 
 # One list. This used to be split into SHARED_APPS and TENANT_APPS, the names
 # django-tenants uses to decide which app lives in the public schema and which
@@ -86,6 +88,7 @@ INSTALLED_APPS = [
     "payglue_backend.tenants",
     "rest_framework",
     "payglue_backend.webhooks",
+    "payglue_backend.installation",
 ]
 
 MIDDLEWARE = [
@@ -193,14 +196,6 @@ WEBHOOK_ENDPOINT_TOKENS = _parse_webhook_endpoint_tokens()
 WEBHOOK_ALLOW_GLOBAL_ENDPOINT_TOKEN = (
     os.environ.get("WEBHOOK_ALLOW_GLOBAL_ENDPOINT_TOKEN", "0") == "1"
 )
-FIREBASE_AUTH_ENABLED = os.environ.get("FIREBASE_AUTH_ENABLED", "0") == "1"
-# Accounts on this server rather than in a hosted identity provider, so that
-# running this yourself does not begin with signing up somewhere else. Set it
-# to 1 and the setup wizard creates the first account; leave it off and the
-# Supabase path works exactly as before. Explicit rather than inferred from
-# whether Supabase happens to be configured: an installation must not change
-# where it looks for identities because an environment variable went missing.
-LOCAL_AUTH_ENABLED = os.environ.get("LOCAL_AUTH_ENABLED", "0") == "1"
 # Signs the tokens local accounts get. Empty means the Django secret key, which
 # is one less thing to configure, and rotating that invalidating every token is
 # the behaviour you would want anyway.
@@ -224,35 +219,6 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-SUPABASE_JWT_SECRET = os.environ.get("SUPABASE_JWT_SECRET", "")
-SUPABASE_JWKS_URL = os.environ.get("SUPABASE_JWKS_URL", "")
-SUPABASE_JWKS_KEYS = os.environ.get("SUPABASE_JWKS_KEYS", "")
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
-SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-# Supabase's publishable key (sb_publishable_*), the same one the frontend
-# ships in its bundle. Needed as the `apikey` header on
-# Supabase auth calls; authorisation itself comes from the user's own JWT.
-# Deliberately not the service-role key: some Supabase endpoints grant elevated
-# behaviour based on the apikey, and a step-up check must never be one of them.
-SUPABASE_PUBLISHABLE_KEY = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
-
-# PostHog shared-dashboard URL embedded in the internal admin's Analytics
-# page (Settings > Sharing > Copy public link on the PostHog dashboard).
-# Not a secret -- it's a public, unguessable-token URL -- but kept
-# configurable via env var so it can be swapped without a deploy.
-POSTHOG_SHARED_DASHBOARD_URL = os.environ.get(
-    "POSTHOG_SHARED_DASHBOARD_URL",
-    "https://eu.posthog.com/shared/7Wwj4IIgjZ_XapnU3CAZ3-KoGdse7A",
-)
-POLAR_API_KEY = os.environ.get("POLAR_API_KEY", "")
-POLAR_ORGANIZATION_ID = os.environ.get("POLAR_ORGANIZATION_ID", "")
-POLAR_SANDBOX_API_KEY = os.environ.get("POLAR_SANDBOX_API_KEY", "")
-POLAR_SANDBOX_ORGANIZATION_ID = os.environ.get("POLAR_SANDBOX_ORGANIZATION_ID", "")
-CREEM_API_KEY = os.environ.get("CREEM_API_KEY", "")
-CREEM_SANDBOX_API_KEY = os.environ.get("CREEM_SANDBOX_API_KEY", "")
-CREEM_WEBHOOK_SECRET = os.environ.get("CREEM_WEBHOOK_SECRET", "")
-CREEM_SANDBOX_WEBHOOK_SECRET = os.environ.get("CREEM_SANDBOX_WEBHOOK_SECRET", "")
-
 # Transactional email via Resend's HTTPS API -- see PG-182/PG-202.
 # NOT SMTP: found live that Railway blocks outbound SMTP (25/465/587), so
 # smtp.resend.com never connected -- socket.connect() blocked until gunicorn's
@@ -275,7 +241,7 @@ EMAIL_REDIRECT_TO = os.environ.get("EMAIL_REDIRECT_TO", "")
 # and puts somebody else's address in front of its customers.
 # Prefer a real inbox over a no-reply one. The onboarding copy asks people to
 # hit reply, and a no-reply sender quietly contradicts that.
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "PayGlue <noreply@localhost>")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "PayGlue OS <noreply@localhost>")
 # Sender for pure system notices, where a reply has no human meaning. Falls back
 # to the address above rather than carrying a second literal, so configuring one
 # address is already correct here too.
@@ -317,30 +283,13 @@ PAYLOAD_RAW_RETENTION_DAYS = int(os.environ.get("PAYLOAD_RAW_RETENTION_DAYS", "7
 PUBLIC_API_BASE_URL = os.environ.get("PUBLIC_API_BASE_URL", "").strip().rstrip("/")
 PUBLIC_APP_BASE_URL = os.environ.get("PUBLIC_APP_BASE_URL", "").strip().rstrip("/")
 
-# Extra hosts accepted as a checkout return_url, on top of PUBLIC_APP_BASE_URL
-# and loopback. return_url is attacker input in principle, so an unchecked
-# value would be an open redirect through the provider's hosted checkout.
-# Comma-separated, empty by default.
-CHECKOUT_RETURN_HOSTS = os.environ.get("CHECKOUT_RETURN_HOSTS", "")
-
-# Addresses that skip the invite gate in profile_gate.resolve_profile_with_invite_gate.
-# Empty by default, on purpose: a baked-in address would give every install an
-# account that needs no invitation. Whoever wants the shortcut configures it
-# themselves, same rule as DEV_BYPASS_LICENSE_KEY below.
-DEV_BYPASS_EMAILS: set[str] = {
-    e.strip().lower()
-    for e in os.environ.get("DEV_BYPASS_EMAILS", "").split(",")
-    if e.strip()
-}
-
-# Lets any email through AccessValidateView's invite gate without a real
-# Creem/Polar purchase, for signup testing (PG-142). Unset by default --
-# only takes effect once a real secret is configured in Railway. Never
-# shipped to the frontend; the invite-code field just does a normal POST
-# to /access/validate like any other code, so a value has to be typed in
-# by someone who actually knows it, not read out of the public JS bundle.
-DEV_BYPASS_LICENSE_KEY = os.environ.get("DEV_BYPASS_LICENSE_KEY", "")
-
+# "local" for trying things out on your own computer, "server" for everything
+# else. Empty means PUBLIC_APP_BASE_URL decides: localhost is local.
+INSTALLATION_MODE = os.environ.get("INSTALLATION_MODE", "").strip().lower()
+# Both empty in normal use. For development, or a mirror inside a closed
+# network. The defaults are in installation/licence.py and updates.py.
+LICENCE_SERVICE_URL = os.environ.get("LICENCE_SERVICE_URL", "").strip().rstrip("/")
+UPDATE_FEED_URL = os.environ.get("UPDATE_FEED_URL", "").strip()
 
 def _parse_provider_credentials() -> dict[str, dict[str, dict[str, str]]]:
     raw = os.environ.get("PROVIDER_CREDENTIALS", "")
@@ -390,6 +339,14 @@ FIRESTORE_CREDENTIALS_COLLECTION = os.environ.get(
     "FIRESTORE_CREDENTIALS_COLLECTION", "tenant_provider_credentials"
 )
 CREDENTIAL_ENCRYPTION_KEY = os.environ.get("CREDENTIAL_ENCRYPTION_KEY", "")
+# What the compose file up to 1.x used when no key was set. It is public, so it
+# protects nothing. It may only be used to read old values, as the previous key.
+_PUBLIC_ENCRYPTION_KEY = "bWFzdGVya2V5Zm9ybG9jYWxkZXZlbG9wbWVudG9ubHk="
+if CREDENTIAL_ENCRYPTION_KEY == _PUBLIC_ENCRYPTION_KEY and not (DEBUG or _running_tests):
+    raise RuntimeError(
+        "CREDENTIAL_ENCRYPTION_KEY is the public key from the compose file of version 1. "
+        'Run "sh scripts/create-env.sh", it creates your own and keeps the old one for reading.'
+    )
 # Only set while the key is being changed: the old key(s), comma separated,
 # used for reading until rotate_credential_key has re-encrypted everything.
 CREDENTIAL_ENCRYPTION_KEY_PREVIOUS = [
@@ -424,14 +381,14 @@ CELERY_TASK_EAGER_PROPAGATES = (
 )
 
 REST_FRAMEWORK = {
+    # JSON only. The browsable pages need templates this backend does not load,
+    # so opening an API address in a browser ended in a server error.
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_THROTTLE_CLASSES": [
         "payglue_backend.http.throttling.DynamicScopedRateThrottle"
     ],
     "DEFAULT_THROTTLE_RATES": {
         "auth_session": os.environ.get("DRF_THROTTLE_AUTH_SESSION", "60/minute"),
-        "auth_invitation_validate": os.environ.get(
-            "DRF_THROTTLE_AUTH_INVITATION_VALIDATE", "30/minute"
-        ),
         "webhook_ingest": os.environ.get("DRF_THROTTLE_WEBHOOK_INGEST", "120/minute"),
         "integration_credentials_write": os.environ.get(
             "DRF_THROTTLE_INTEGRATION_CREDENTIALS_WRITE", "30/minute"
@@ -445,9 +402,6 @@ REST_FRAMEWORK = {
         # mail-flooding lever pointed at somebody's inbox.
         "auth_step_up_request": os.environ.get("DRF_THROTTLE_AUTH_STEP_UP_REQUEST", "5/minute"),
         "auth_step_up_verify": os.environ.get("DRF_THROTTLE_AUTH_STEP_UP_VERIFY", "10/minute"),
-        "auth_mfa_backup_code_verify": os.environ.get(
-            "DRF_THROTTLE_AUTH_MFA_BACKUP_CODE_VERIFY", "10/minute"
-        ),
         # Local sign-in. The only endpoint here where guessing repeatedly
         # gets you in, so it is the tightest of the lot. The reset leg sends
         # mail and is capped harder still.
@@ -458,6 +412,11 @@ REST_FRAMEWORK = {
         "auth_local_bootstrap": os.environ.get(
             "DRF_THROTTLE_AUTH_LOCAL_BOOTSTRAP", "10/minute"
         ),
+        # Both ask a server outside this installation.
+        "licence": os.environ.get("DRF_THROTTLE_LICENCE", "60/minute"),
+        "installation_system": os.environ.get("DRF_THROTTLE_INSTALLATION_SYSTEM", "60/minute"),
+        "installation_test_mail": os.environ.get("DRF_THROTTLE_INSTALLATION_TEST_MAIL", "5/minute"),
+        "update_check": os.environ.get("DRF_THROTTLE_UPDATE_CHECK", "20/minute"),
     },
 }
 

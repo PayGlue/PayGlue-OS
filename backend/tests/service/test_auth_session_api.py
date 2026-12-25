@@ -1,14 +1,8 @@
-from datetime import timedelta
-
 import pytest
 from django.test import Client
-from django.utils import timezone
 
 from payglue_backend.authn import verifier
 from payglue_backend.tenants.models import (
-    BillingAccount,
-    InvitationGrant,
-    Plan,
     Tenant,
     TenantMembership,
     UserProfile,
@@ -105,7 +99,7 @@ def test_auth_session_returns_user_and_active_memberships_for_valid_bearer_token
 
     profile = UserProfile.objects.create(
         firebase_uid="uid_123",
-        email="old-email@example.com",
+        email="stub-user@example.com",
     )
     TenantMembership.objects.create(
         tenant=active_tenant,
@@ -125,10 +119,6 @@ def test_auth_session_returns_user_and_active_memberships_for_valid_bearer_token
     assert payload["memberships"] == [
         {"tenant_slug": "tenant-a", "role": "admin", "status": "active"}
     ]
-    assert payload["billing"] is None
-
-    profile.refresh_from_db()
-    assert profile.email == "stub-user@example.com"
 
 
 def test_auth_session_excludes_inactive_tenant_memberships(
@@ -207,66 +197,11 @@ def test_auth_session_includes_paused_tenant_memberships(
     ]
 
 
-def test_auth_session_returns_grace_period_info_when_downgrade_pending(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = Client()
-    solo = Plan.objects.get(key="solo")
-    profile = UserProfile.objects.create(firebase_uid="uid_grace", email="grace@example.com")
-    downgrade_at = timezone.now() - timedelta(days=5)
-    BillingAccount.objects.create(owner=profile, plan=solo, downgrade_detected_at=downgrade_at)
-
-    monkeypatch.setattr(
-        "payglue_backend.authn.views.get_auth_token_verifier",
-        lambda: _StubVerifier(
-            verifier.VerifiedTokenClaims(firebase_uid="uid_grace", email="grace@example.com")
-        ),
-    )
-
-    response = client.post(
-        "/api/v1/auth/session",
-        HTTP_AUTHORIZATION="Bearer stub.header.signature",
-    )
-
-    assert response.status_code == 200
-    billing = response.json()["billing"]
-    assert billing["plan"] == "solo"
-    assert billing["downgrade_detected_at"] is not None
-    assert billing["grace_period_ends_at"] is not None
-
-
-def test_auth_session_billing_has_no_grace_period_when_no_downgrade(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = Client()
-    solo = Plan.objects.get(key="solo")
-    profile = UserProfile.objects.create(firebase_uid="uid_nograce", email="nograce@example.com")
-    BillingAccount.objects.create(owner=profile, plan=solo)
-
-    monkeypatch.setattr(
-        "payglue_backend.authn.views.get_auth_token_verifier",
-        lambda: _StubVerifier(
-            verifier.VerifiedTokenClaims(firebase_uid="uid_nograce", email="nograce@example.com")
-        ),
-    )
-
-    response = client.post(
-        "/api/v1/auth/session",
-        HTTP_AUTHORIZATION="Bearer stub.header.signature",
-    )
-
-    assert response.status_code == 200
-    billing = response.json()["billing"]
-    assert billing["plan"] == "solo"
-    assert billing["downgrade_detected_at"] is None
-    assert billing["grace_period_ends_at"] is None
-
-
 def test_auth_session_accepts_lowercase_bearer_scheme(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client = Client()
-    InvitationGrant.objects.create(email="user321@example.com")
+    UserProfile.objects.create(firebase_uid="uid_321", email="user321@example.com")
     monkeypatch.setattr(
         "payglue_backend.authn.views.get_auth_token_verifier",
         lambda: _StubVerifier(
@@ -285,86 +220,26 @@ def test_auth_session_accepts_lowercase_bearer_scheme(
     assert response.status_code == 200
 
 
-def test_auth_session_rejects_new_user_without_validated_invite(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("known_address", [True, False])
+def test_auth_session_never_creates_or_relinks_an_account(
+    monkeypatch: pytest.MonkeyPatch, known_address: bool
 ) -> None:
-    client = Client()
-
+    """An account is found by its id. A matching address alone is not enough."""
+    if known_address:
+        UserProfile.objects.create(firebase_uid="uid_old", email="someone@example.com")
     monkeypatch.setattr(
         "payglue_backend.authn.views.get_auth_token_verifier",
         lambda: _StubVerifier(
-            verifier.VerifiedTokenClaims(
-                firebase_uid="uid_new",
-                email="new-user@example.com",
-            )
+            verifier.VerifiedTokenClaims(firebase_uid="uid_new", email="someone@example.com")
         ),
     )
 
-    response = client.post(
-        "/api/v1/auth/session",
-        HTTP_AUTHORIZATION="Bearer stub.header.signature",
+    response = Client().post(
+        "/api/v1/auth/session", HTTP_AUTHORIZATION="Bearer stub.header.signature"
     )
 
-    assert response.status_code == 403
-
-
-def test_auth_session_creates_profile_when_invite_grant_exists(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = Client()
-
-    InvitationGrant.objects.create(email="new-user@example.com")
-
-    monkeypatch.setattr(
-        "payglue_backend.authn.views.get_auth_token_verifier",
-        lambda: _StubVerifier(
-            verifier.VerifiedTokenClaims(
-                firebase_uid="uid_new",
-                email="new-user@example.com",
-            )
-        ),
-    )
-
-    response = client.post(
-        "/api/v1/auth/session",
-        HTTP_AUTHORIZATION="Bearer stub.header.signature",
-    )
-
-    assert response.status_code == 200
-    profile = UserProfile.objects.get(firebase_uid="uid_new")
-    assert profile.email == "new-user@example.com"
-    grant = InvitationGrant.objects.get(email="new-user@example.com")
-    assert grant.consumed_at is not None
-
-
-def test_auth_session_links_existing_email_profile_to_new_firebase_uid(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = Client()
-
-    profile = UserProfile.objects.create(
-        firebase_uid="uid_old",
-        email="existing@example.com",
-    )
-
-    monkeypatch.setattr(
-        "payglue_backend.authn.views.get_auth_token_verifier",
-        lambda: _StubVerifier(
-            verifier.VerifiedTokenClaims(
-                firebase_uid="uid_new",
-                email="existing@example.com",
-            )
-        ),
-    )
-
-    response = client.post(
-        "/api/v1/auth/session",
-        HTTP_AUTHORIZATION="Bearer stub.header.signature",
-    )
-
-    assert response.status_code == 200
-    profile.refresh_from_db()
-    assert profile.firebase_uid == "uid_new"
+    assert response.status_code == 401
+    assert not UserProfile.objects.filter(firebase_uid="uid_new").exists()
 
 
 class _InvalidTokenVerifier:

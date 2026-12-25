@@ -38,7 +38,7 @@ const canWrite = computed(() => activeRole.value === 'owner' || activeRole.value
 // PG-182: owner is never assigned directly -- it only moves via the confirmed
 // ownership-transfer flow. So it's not an option in any role picker.
 const roleOptions = computed(
-  () => ['admin', 'billing_admin', 'support_readonly'] as TenantMembership['role'][],
+  () => ['admin', 'support_readonly'] as TenantMembership['role'][],
 )
 
 const canMutateMember = (member: TeamMember): boolean => {
@@ -49,7 +49,10 @@ const canMutateMember = (member: TeamMember): boolean => {
 
 const editableRolesForMember = (member: TeamMember): TenantMembership['role'][] => {
   if (member.role === 'owner') return ['owner']
-  return roleOptions.value
+  // A role from an earlier version stays selectable for whoever has it.
+  return roleOptions.value.includes(member.role)
+    ? roleOptions.value
+    : [member.role, ...roleOptions.value]
 }
 
 const context = () => {
@@ -68,9 +71,8 @@ const ROLE_LABELS: Record<string, string> = {
 const roleLabel = (role: string): string => ROLE_LABELS[role] ?? role
 
 const ROLE_DESCRIPTIONS: { role: string; description: string }[] = [
-  { role: 'Owner', description: 'Full access, including billing and deleting the publication. The only role that can confirm an ownership transfer.' },
-  { role: 'Admin', description: 'Manages buy buttons, paywalls, pricing tables, connections, and team members. Can view billing but not change it.' },
-  { role: 'Billing Admin', description: 'Manages billing and plan changes. Read-only everywhere else.' },
+  { role: 'Owner', description: 'Full access, including deleting the publication. The only role that can confirm an ownership transfer.' },
+  { role: 'Admin', description: 'Manages buy buttons, paywalls, pricing tables, connections, and team members.' },
   { role: 'Support (read-only)', description: 'Can view everything but cannot make any changes.' },
 ]
 
@@ -103,7 +105,7 @@ const invite = async () => {
     })
     members.value = [...members.value, created]
     successMessage.value = created.invited_new_account
-      ? `Invite sent to ${created.email} . They'll get an email with a sign-in link.`
+      ? `Invite sent to ${created.email}. The email has a link to set a password.`
       : `${created.email} was added to the team.`
     form.email = ''
     errorMessage.value = null
@@ -164,7 +166,7 @@ const requestTransfer = async (member: TeamMember) => {
   }
 }
 
-// PG-203: confirming hands ownership (and the billing relationship) to someone
+// PG-203: confirming hands ownership to someone
 // else, so it is the one action here that asks the owner to prove presence.
 // Reject and cancel leave everything as it was and stay one click.
 const showTransferStepUp = ref(false)
@@ -185,7 +187,7 @@ const actOnTransfer = async (
     pendingTransfer.value = null
     successMessage.value =
       action === 'confirm'
-        ? 'Ownership transferred. You are now Billing Admin. Reload to refresh your access.'
+        ? 'Ownership transferred. You are now an admin. Reload to refresh your access.'
         : `Ownership transfer ${action === 'reject' ? 'rejected' : 'cancelled'}.`
     errorMessage.value = null
     await load()
@@ -209,7 +211,7 @@ onMounted(() => {
         <h1 class="text-xl font-semibold text-slate-900 dark:text-slate-100">Publication team</h1>
         <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Manage publication member roles and access boundaries.</p>
         <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">
-          Already have a PayGlue account? They're added right away. New to PayGlue? We'll email them a sign-in link, no separate purchase needed, they join under this publication's plan.
+          People with an account here are added right away. Everyone else gets an email with a link to set a password.
         </p>
 
         <p v-if="successMessage" class="mt-3 rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300">
@@ -220,7 +222,7 @@ onMounted(() => {
         <div v-if="pendingTransfer" class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-500/30 dark:bg-amber-500/10">
           <p class="font-medium text-amber-900 dark:text-amber-200">Ownership transfer pending</p>
           <p class="mt-0.5 text-amber-800 dark:text-amber-300">
-            Transfer to <strong>{{ pendingTransfer.new_owner_email }}</strong>, requested by {{ pendingTransfer.requested_by_email }}. On confirm, the current owner becomes Billing Admin (billing stays with them).
+            Transfer to <strong>{{ pendingTransfer.new_owner_email }}</strong>, requested by {{ pendingTransfer.requested_by_email }}. Once confirmed, the current owner becomes an admin.
           </p>
           <div class="mt-2.5 flex flex-wrap items-center gap-2">
             <template v-if="iAmCurrentOwner">
@@ -277,7 +279,6 @@ onMounted(() => {
           >
             <div>
               <p class="font-medium text-slate-900 dark:text-slate-100">{{ member.email }}</p>
-              <p class="text-xs text-slate-500 dark:text-slate-400">{{ member.firebase_uid }}</p>
             </div>
             <select
               class="rounded-md border border-slate-300 dark:border-slate-700 px-2 py-1.5 text-sm"
@@ -320,7 +321,7 @@ onMounted(() => {
     :open="showTransferStepUp"
     purpose="owner_transfer"
     title="Confirm the ownership transfer"
-    description="The new owner takes over billing and full access to this publication. You become Billing Admin."
+    description="The new owner gets full access to this publication. You become an admin."
     confirm-label="Transfer ownership"
     @confirmed="(t) => actOnTransfer('confirm', t)"
     @close="showTransferStepUp = false"

@@ -78,7 +78,7 @@ const onKeydown = (e: KeyboardEvent) => {
             ref="inputEl"
             v-model="query"
             type="text"
-            placeholder="Search Polar, Billing, Team…"
+            placeholder="Search Polar, Events, Team…"
             class="min-w-0 flex-1 bg-transparent text-sm text-white placeholder:text-slate-500 focus:outline-none"
             @keydown="onKeydown"
           />

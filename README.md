@@ -2,7 +2,7 @@
   <img src=".github/assets/logo.svg" alt="PayGlue" width="120" />
 </p>
 
-<h1 align="center">PayGlue-OS</h1>
+<h1 align="center">PayGlue OS</h1>
 
 <p align="center"><b>Sell Ghost memberships with your payment provider, not just Stripe.</b></p>
 
@@ -19,13 +19,15 @@
 
 ## 📝 The Story
 
-I run a several german Ghost blogs and wanted to accept payments through LemonSqueezy, not Stripe. Ghost said no. So I built PayGlue: a relay that receives signed webhooks from your payment provider and syncs membership state into Ghost via the Admin API. Someone pays, they get access. Someone cancels, access is revoked. No Ghost code changes, no manual syncing, no spreadsheet of shame.
+I run several German Ghost blogs and wanted to accept payments through LemonSqueezy, not Stripe. Ghost said no. So I built PayGlue: a relay that receives signed webhooks from your payment provider and syncs membership state into Ghost via the Admin API. Someone pays, they get access. Someone cancels, access is revoked. No Ghost code changes, no manual syncing, no spreadsheet of shame.
 
 **Nine providers, one relay:** Polar · PayPal · Gumroad · Paddle · Ko-fi · Creem · Patreon · Dodo Payments · Digistore24
 
 Your existing Stripe setup stays untouched. PayGlue runs next to it and only covers what Ghost can't do natively.
 
-> **Status:** Open beta. This repo contains the exact code running the hosted product at [payglue.io](https://payglue.io). Rather not run it yourself? The hosted version is the same code, minus the ops. See the [changelog](CHANGELOG.md) for what changed.
+> **PayGlue OS** is the core of [payglue.io](https://payglue.io): everything between a purchase and a Ghost membership, for running it yourself. The billing, support and account services around the hosted product are not part of it. Rather not run it yourself? The hosted version does that for you.
+>
+> **Want the details first?** [payglue.io/os](https://payglue.io/os) explains what you get, the editions, and when your own server makes sense and when it doesn't. The [changelog](CHANGELOG.md) says what changed.
 
 ## 🎬 The whole product in one minute
 
@@ -35,14 +37,13 @@ A purchase at your payment provider, a member in Ghost. That is the whole produc
 
 ## 👀 See it running before you clone anything
 
-The best pitch is a working paywall. All of these are live, powered by this codebase (yes, we eat our own dog food, it pays our bills):
+The best pitch is a working paywall. All of these are live on PayGlue (yes, we eat our own dog food, it pays our bills):
 
 | Try it | What you'll see |
 | --- | --- |
-| [The paywall on our own blog](https://blog.payglue.io/how-this-blog-runs-with-a-payglue-paywall/) | Content gating on a real Ghost site, no Stripe connected |
-| [A full pricing table inside a Ghost post](https://blog.payglue.io/what-a-full-pricing-table-looks-like-when-it-talks-to-ghost/) | Embedded table with live sandbox checkout |
-| [Embedded payment buttons](https://blog.payglue.io/three-buttons-one-dashboard-how-we-embed-payment-links-in-this-blog/) | Three buttons, one dashboard |
-| [A production German tech blog](https://go.payglue.io/membership) | PayGlue in the wild, real members, real money |
+| [The paywall on our own blog](https://payglue.io/blog/how-this-blog-runs-with-a-payglue-paywall/) | Content gating on a real Ghost site, no Stripe connected |
+| [A full pricing table inside a Ghost post](https://payglue.io/blog/what-a-full-pricing-table-looks-like-when-it-talks-to-ghost/) | Embedded table with live sandbox checkout |
+| [Embedded payment buttons](https://payglue.io/blog/three-buttons-one-dashboard-how-we-embed-payment-links-in-this-blog/) | Three buttons, one dashboard |
 
 ## ⚙️ How it works
 
@@ -57,7 +58,7 @@ Customer pays  →  Provider sends signed webhook  →  PayGlue verifies signatu
 4. Ghost Admin API creates or updates the member automatically
 
 <p align="center">
-  <img width="720" height="426" alt="demo" src="https://github.com/user-attachments/assets/06969d9b-2165-4881-8301-f13a4322d435" alt="PayGlue Dashboard" />
+  <img src=".github/assets/connections.png" alt="The connections page of PayGlue OS with Ghost and nine payment providers" width="720" />
 </p>
 
 <p align="center">
@@ -70,56 +71,77 @@ Customer pays  →  Provider sends signed webhook  →  PayGlue verifies signatu
 
 ## 🚀 Quickstart (self-hosting)
 
-Self-hosting is free, no license fee, no catch. You need Docker, a running Ghost instance, an account with at least one payment provider, and about one coffee's worth of time. **No external account is required to sign in**: the installation keeps its own accounts unless you tell it otherwise.
+Self-hosting is free for one publication per installation. You need Docker, a running Ghost instance, an account with at least one payment provider, and about one coffee's worth of time. **No external account is required to sign in**: the installation keeps its own accounts.
 
 ```bash
 git clone https://github.com/PayGlue/PayGlue-OS.git
 cd PayGlue-OS
-cp .env.example .env
-# One value has to be filled in before anything starts, the key that encrypts
-# stored provider credentials. .env tells you the command; it is one line.
-# Ports already in use? Set POSTGRES_HOST_PORT and friends in the same file.
-docker compose up -d postgres redis
-docker compose run --rm web python manage.py migrate
-docker compose up -d
+sh scripts/create-env.sh
+docker compose up -d --build
 ```
 
-Then open the dashboard at `http://localhost:5173`. On first run it walks you through creating your account and your first publication, then asks for your Ghost site (URL + Admin API key). After that, connect a provider and map your products to Ghost tiers.
+The script creates `.env` with keys of your own. Keep a copy of that file. Then open the dashboard at `http://localhost:5173`. On first run a setup of five short steps asks where PayGlue runs, creates your account, sets up email and connects your first publication (Ghost URL + Admin API key). After that, connect a provider and map your products to Ghost tiers.
 
-<img width="1514" height="1474" alt="selfhost-onboarding" src="https://github.com/user-attachments/assets/ebb59614-9b61-46d7-b77b-8c63767e5fae" />
+**On a server** with a domain that points to it, the second line changes and PayGlue gets its own certificate:
 
+```bash
+sh scripts/create-env.sh pay.your-domain.com --https
+```
 
-That first-run screen appears only while the installation has no account. Once one exists, the address shows the normal sign-in page and there is no way back in except by invitation, which is checked on the server rather than in the browser.
+Leave out `--https` if you have a reverse proxy already and point it at port 5173. [SETUP.md](SETUP.md#on-a-server) has the details, including updates and backups. **Coming from version 1?** Read [Updating from version 1](SETUP.md#updating-from-version-1) first.
 
-The complete walkthrough, including per-provider setup, auth options, and recommended services for Postgres/Redis/deployment, lives in **[SETUP.md](SETUP.md)**. Full product documentation is at **[docs.payglue.io](https://docs.payglue.io)**, written for the hosted version but the walkthroughs apply to self-hosted installs just the same.
+<p align="center">
+  <img src=".github/assets/setup-welcome.png" alt="The first page of the setup, with a letter from the founder" width="49%" align="top" />
+  <img src=".github/assets/setup-first-step.png" alt="Step 1 of 5: on this computer or on a server, and the address of the dashboard" width="49%" align="top" />
+</p>
+
+The setup appears only while the installation has no account. Once one exists, the address shows the normal sign-in page and there is no way back in except by invitation, which is checked on the server rather than in the browser.
+
+The complete walkthrough, including per-provider setup, outgoing mail, and recommended services for Postgres/Redis/deployment, lives in **[SETUP.md](SETUP.md)**. The documentation for your own installation is at **[docs.payglue.io](https://docs.payglue.io/hc/en/collections/14-payglue-os)**, next to the walkthroughs for each payment provider.
 
 <details>
 <summary><b>Stack at a glance</b></summary>
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | Vue 3 + TypeScript, Cloudflare Pages |
+| Frontend | Vue 3 + TypeScript, served by Caddy |
 | Backend | Django + Celery, Python 3.13+ |
-| Auth | Accounts kept by the installation, or Supabase Auth (ES256 JWT) / any JWKS-compatible issuer |
+| Auth | Accounts kept by the installation |
 | Database | PostgreSQL |
 | Queue / Cache | Redis |
-| Public address | Any reverse proxy with HTTPS, or the Cloudflare Worker included here |
+| Public address | Caddy included, any reverse proxy with HTTPS, or the Cloudflare Worker |
 
-No hard dependency on any specific cloud provider. Docker Compose brings up everything locally.
+No hard dependency on any specific cloud provider. Docker Compose brings up everything, on your computer and on a server.
 
 </details>
 
 <details>
 <summary><b>Webhook smoke test</b></summary>
 
+Take the webhook address from **Connections > Polar** in the dashboard.
+
 ```bash
-curl -i -X POST "http://localhost:8000/t/your-tenant/webhooks/polar/dev-token/" \
+curl -i -X POST "https://pay.your-domain.com/webhooks/polar?tenant=your-publication&key=your-key" \
   -H "Content-Type: application/json" \
   -d '{"type":"order.paid","data":{"customer":{"email":"test@example.com"}}}'
 # Expected: 202 Accepted
 ```
 
+The event is stored, and then refused because it is not signed. No member is created.
+
 </details>
+
+## 🧩 Editions
+
+Every edition has every feature. They differ only in how many publications one installation runs.
+
+| Edition | Publications | Price, excl. VAT |
+| --- | --- | --- |
+| Community | 1 | Free |
+| Growth | Up to 5 | €19 per month or €190 per year |
+| Agency | Unlimited | €39 per month or €390 per year |
+
+You buy a licence in the dashboard, under **Editions**. When it ends, everything keeps running, you only cannot add another publication. Why there are editions, and what a licence sends and what not: [payglue.io/os](https://payglue.io/os) and the [documentation](https://docs.payglue.io/hc/payglue-os/editions).
 
 ## 🔌 Provider status
 
@@ -133,7 +155,7 @@ Missing yours? [Open a discussion](https://github.com/PayGlue/PayGlue-OS/discuss
 
 ## 🔐 Security
 
-Two-layer model for inbound webhooks: a URL endpoint token for proxy authentication, plus per-provider cryptographic signature verification (for example HMAC-SHA256 for Polar, RSA-SHA256 for PayPal). Credentials are encrypted at rest (AES-256). Boring by design, this thing sits next to your revenue.
+Two-layer model for inbound webhooks: a key of its own for every publication in the webhook address, plus per-provider cryptographic signature verification (for example HMAC-SHA256 for Polar, RSA-SHA256 for PayPal). Credentials are encrypted at rest (AES-128-CBC with HMAC-SHA256). Boring by design, this thing sits next to your revenue.
 
 Full architecture and vulnerability disclosure process: [SECURITY.md](SECURITY.md)
 
@@ -153,4 +175,4 @@ Somewhere in this source code hides a small thank-you for people who actually re
 
 ## 📄 License
 
-Business Source License 1.1, converting to Apache 2.0 four years after each version's release. Self-hosting for your own Ghost site is free. Offering PayGlue as a managed service to others requires a commercial license. Details: [LICENSE.md](LICENSE.md)
+Business Source License 1.1, converting to Apache 2.0 four years after each version's release. Self-hosting is free for one publication per installation, more need a [licence](#-editions). Offering PayGlue as a managed service to others requires a commercial license, write to team@payglue.io. Details: [LICENSE.md](LICENSE.md)

@@ -1,21 +1,15 @@
 # Copyright (c) 2026 PayGlue by André Nünninghoff
 # Licensed under the Business Source License 1.1, see LICENSE.md
-"""Endpoints for accounts that live on this server (PG-237).
+"""Signing in, first-run setup and passwords.
 
-Every one of them answers 404 when local accounts are not the identity
-provider here. Not 403: on the hosted product these routes do not exist as far
-as anyone outside is concerned, and an endpoint that admits to being switched
-off is an endpoint worth coming back to.
-
-The gate that matters is in BootstrapView. Account creation is open exactly
-until the first account exists, and the check for that is a COUNT on this
-database, not a flag the client sends.
+The gate that matters is in LocalBootstrapView. Account creation is open
+exactly until the first account exists, and the check for that is a count on
+this database, not a flag the client sends.
 """
 from __future__ import annotations
 
 import logging
 
-from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
@@ -31,13 +25,10 @@ from payglue_backend.authn.invitations import normalize_email
 from payglue_backend.authn.lifecycle_emails import _send_branded
 from payglue_backend.authn.views import HasUserProfile
 from payglue_backend.http.throttling import DynamicScopedRateThrottle
+from payglue_backend.installation import system
 from payglue_backend.tenants.models import UserProfile
 
 logger = logging.getLogger(__name__)
-
-
-def _not_found() -> Response:
-    return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
 
 
 def _validated_password(password: str, email: str) -> None:
@@ -60,8 +51,8 @@ def _token_response(profile: UserProfile) -> Response:
 class LocalAuthStatusView(APIView):
     """What the sign-in screen needs to know before anyone types anything.
 
-    Public by necessity: it is what tells the frontend whether to render a
-    password form or send the browser to a hosted provider. `needs_setup` says
+    Public by necessity: it decides between the setup and the sign-in screen.
+    `needs_setup` says
     the installation has no account yet, which is the one moment the setup
     wizard may appear. That is not a secret worth keeping; anyone can observe
     it by watching the wizard show up.
@@ -72,12 +63,11 @@ class LocalAuthStatusView(APIView):
 
     def get(self, request: Request) -> Response:
         del request
-        if not local_identity.is_enabled():
-            return Response({"enabled": False, "needs_setup": False})
         return Response(
             {
-                "enabled": True,
                 "needs_setup": not local_identity.installation_has_users(),
+                # The account exists, but the setup was left halfway through.
+                "setup_finished": local_identity.setup_is_finished(),
             }
         )
 
@@ -96,8 +86,6 @@ class LocalTokenView(APIView):
     throttle_scope = "auth_local_token"
 
     def post(self, request: Request) -> Response:
-        if not local_identity.is_enabled():
-            return _not_found()
         serializer = _CredentialsSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -122,8 +110,7 @@ class LocalBootstrapView(APIView):
 
     This is the only unauthenticated way an account ever comes into being, and
     it closes for good the moment it succeeds once. Everyone after the first
-    person arrives through an invitation, checked in the same gate the hosted
-    product uses.
+    person arrives through an invitation.
     """
 
     authentication_classes: list = []
@@ -132,12 +119,22 @@ class LocalBootstrapView(APIView):
     throttle_scope = "auth_local_bootstrap"
 
     def post(self, request: Request) -> Response:
-        if not local_identity.is_enabled():
-            return _not_found()
         serializer = _BootstrapSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         email = serializer.validated_data["email"]
         password = serializer.validated_data["password"]
+
+        # The first step of the setup comes before anybody can be signed in, so
+        # it is saved together with the account, or not at all.
+        place = None
+        if request.data.get("place") is not None:
+            try:
+                place = system.checked_place(dict(request.data["place"]))
+            except (system.Invalid, TypeError, ValueError) as exc:
+                return Response(
+                    {"detail": str(exc) if isinstance(exc, system.Invalid) else "Invalid address."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         try:
             _validated_password(password, email)
@@ -145,7 +142,7 @@ class LocalBootstrapView(APIView):
             return Response({"password": list(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            profile = local_identity.bootstrap_first_user(email, password)
+            profile = local_identity.bootstrap_first_user(email, password, place)
         except local_identity.LocalAuthError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         except IntegrityError:
@@ -179,8 +176,6 @@ class LocalPasswordChangeView(APIView):
     throttle_scope = "auth_local_token"
 
     def post(self, request: Request) -> Response:
-        if not local_identity.is_enabled():
-            return _not_found()
         serializer = _ChangePasswordSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         profile: UserProfile = request.user
@@ -229,14 +224,15 @@ class LocalPasswordResetRequestView(APIView):
     throttle_scope = "auth_local_password_reset"
 
     def post(self, request: Request) -> Response:
-        if not local_identity.is_enabled():
-            return _not_found()
         serializer = _ResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         email = normalize_email(serializer.validated_data["email"])
         profile = UserProfile.objects.filter(email=email).first()
-        if profile is not None and profile.password:
+        # Also for accounts without a password. They come from an installation
+        # that used to sign in through a hosted provider, and this is their way
+        # back in: the link goes to the address the account belongs to.
+        if profile is not None:
             self._send(profile)
 
         return Response(
@@ -244,10 +240,7 @@ class LocalPasswordResetRequestView(APIView):
         )
 
     def _send(self, profile: UserProfile) -> None:
-        base_url = getattr(settings, "PUBLIC_APP_BASE_URL", "")
-        identifier = local_identity.reset_identifier(profile)
-        token = local_identity.make_reset_token(profile)
-        link = f"{base_url}/auth/reset?id={identifier}&token={token}" if base_url else ""
+        link = local_identity.password_link(profile)
 
         body = "Somebody asked to reset the password for this account.\n\n"
         if link:
@@ -257,7 +250,8 @@ class LocalPasswordResetRequestView(APIView):
             # it: the installation never got told its own address.
             body += (
                 "No link could be included because this installation does not "
-                "know its own address. Set PUBLIC_APP_BASE_URL and ask again.\n\n"
+                "know its own address. Enter it under Settings, System, or set "
+                "PUBLIC_APP_BASE_URL, and ask again.\n\n"
             )
         body += "If that was not you, nothing has changed and you can ignore this."
 
@@ -284,8 +278,6 @@ class LocalPasswordResetConfirmView(APIView):
     throttle_scope = "auth_local_password_reset"
 
     def post(self, request: Request) -> Response:
-        if not local_identity.is_enabled():
-            return _not_found()
         serializer = _ResetConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 

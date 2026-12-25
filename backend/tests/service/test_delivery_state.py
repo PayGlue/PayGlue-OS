@@ -321,3 +321,58 @@ def test_the_health_endpoint_is_scoped_to_the_tenant(monkeypatch) -> None:
 
     events = Client().get("/t/acme/api/v1/events", HTTP_AUTHORIZATION="Bearer stub.header.signature").json()
     assert [event["delivery_state"] for event in events] == ["needs_you"]
+
+
+# --- Polar webhook API version ----------------------------------------------------
+
+
+def _polar(tenant_slug: str, snapshot) -> WebhookInboundEvent:
+    return WebhookInboundEvent.objects.create(
+        tenant_slug=tenant_slug,
+        provider="polar",
+        status=_S.PROCESSED,
+        payload_raw=b"{}",
+        payload_snapshot=snapshot,
+        endpoint_path="/x/",
+    )
+
+
+def test_no_warning_without_polar_events() -> None:
+    assert delivery_state.warnings("acme") == []
+    assert delivery_state.summary("acme")["warnings"] == []
+
+
+def test_a_retiring_polar_version_is_reported() -> None:
+    _polar("acme", {"type": "order.paid", "api_version": "2026-04"})
+
+    assert delivery_state.summary("acme")["warnings"] == [
+        {
+            "code": "polar_webhook_api_version_retiring",
+            "provider": "polar",
+            "api_version": "2026-04",
+            "retires_on": "2027-01-11",
+            "switch_to": "2026-10",
+        }
+    ]
+
+
+def test_only_the_latest_polar_event_counts() -> None:
+    _polar("acme", {"type": "order.paid", "api_version": "2026-04"})
+    _polar("acme", {"type": "order.paid", "api_version": "2026-10"})
+
+    assert delivery_state.warnings("acme") == []
+
+
+def test_the_polar_warning_is_scoped_to_the_tenant() -> None:
+    Tenant.objects.create(schema_name="other", slug="other")
+    _polar("other", {"type": "order.paid", "api_version": "2026-04"})
+
+    assert delivery_state.warnings("acme") == []
+    assert delivery_state.warnings("other")[0]["api_version"] == "2026-04"
+
+
+@pytest.mark.parametrize("snapshot", [None, {}, {"api_version": 202604}])
+def test_an_erased_or_unversioned_polar_event_gives_no_warning(snapshot) -> None:
+    _polar("acme", snapshot)
+
+    assert delivery_state.warnings("acme") == []

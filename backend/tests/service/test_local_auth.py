@@ -18,9 +18,6 @@ from payglue_backend.authn import local_identity
 from payglue_backend.authn.verifier import (
     InvalidAuthTokenError,
     LocalAuthTokenVerifier,
-    RejectingAuthTokenVerifier,
-    SupabaseJwtVerifier,
-    get_auth_token_verifier,
 )
 from payglue_backend.tenants.models import UserProfile
 
@@ -38,11 +35,8 @@ def _clean_throttle_state() -> None:
 
 @pytest.fixture
 def local_mode(settings):
-    settings.LOCAL_AUTH_ENABLED = True
     settings.LOCAL_AUTH_JWT_SECRET = "test-local-signing-secret"
-    get_auth_token_verifier.cache_clear()
-    yield settings
-    get_auth_token_verifier.cache_clear()
+    return settings
 
 
 def _bootstrap(client: Client, email: str = "owner@example.com") -> dict:
@@ -119,38 +113,17 @@ class TestTheGate:
         assert UserProfile.objects.count() == 3
 
 
-class TestNotThereWhenSwitchedOff:
-    """On the hosted product these routes must not exist."""
-
-    @pytest.mark.parametrize(
-        "path",
-        [
-            "/api/v1/auth/local/token",
-            "/api/v1/auth/local/bootstrap",
-            "/api/v1/auth/local/password/reset",
-            "/api/v1/auth/local/password/reset/confirm",
-        ],
-    )
-    def test_endpoints_answer_404(self, settings, path) -> None:
-        settings.LOCAL_AUTH_ENABLED = False
-        resp = Client().post(path, data={}, content_type="application/json")
-        assert resp.status_code == 404
-
-    def test_status_says_so_without_giving_anything_else_away(self, settings) -> None:
-        settings.LOCAL_AUTH_ENABLED = False
-        body = Client().get("/api/v1/auth/local/status").json()
-        assert body == {"enabled": False, "needs_setup": False}
-
+class TestStatus:
     def test_status_reports_setup_only_until_the_first_account(self, local_mode) -> None:
         client = Client()
         assert client.get("/api/v1/auth/local/status").json() == {
-            "enabled": True,
             "needs_setup": True,
+            "setup_finished": False,
         }
         _bootstrap(client)
         assert client.get("/api/v1/auth/local/status").json() == {
-            "enabled": True,
             "needs_setup": False,
+            "setup_finished": False,
         }
 
 
@@ -192,7 +165,7 @@ class TestSigningIn:
         assert wrong.status_code == unknown.status_code == 401
         assert wrong.json() == unknown.json()
 
-    def test_an_account_without_a_local_password_cannot_sign_in_this_way(
+    def test_an_account_without_a_password_cannot_sign_in(
         self, local_mode
     ) -> None:
         UserProfile.objects.create(firebase_uid="hosted-identity", email="hosted@example.com")
@@ -212,7 +185,7 @@ class TestTokens:
         with pytest.raises(InvalidAuthTokenError):
             LocalAuthTokenVerifier().verify(token)
 
-    def test_a_supabase_token_is_not_accepted_here(self, local_mode) -> None:
+    def test_a_token_from_another_issuer_is_not_accepted_here(self, local_mode) -> None:
         # Same algorithm, same secret, missing our issuer claim. Without that
         # check, any project sharing a secret could mint accounts on this box.
         import base64
@@ -342,6 +315,34 @@ class TestResettingAForgottenPassword:
         assert known.json() == unknown.json()
         assert len(mail.outbox) == 1
 
+    def test_an_account_from_a_hosted_provider_gets_back_in_by_reset_link(
+        self, local_mode
+    ) -> None:
+        # Version 1 could sign in through a hosted provider, which left
+        # accounts without a password. They must not be locked out.
+        local_mode.PUBLIC_APP_BASE_URL = "https://payglue.example.com"
+        profile = UserProfile.objects.create(
+            firebase_uid="hosted-identity", email="hosted@example.com"
+        )
+        client = Client()
+        client.post(
+            "/api/v1/auth/local/password/reset",
+            data={"email": "hosted@example.com"},
+            content_type="application/json",
+        )
+        assert mail.outbox[0].to == ["hosted@example.com"]
+
+        confirmed = client.post(
+            "/api/v1/auth/local/password/reset/confirm",
+            data={
+                "id": local_identity.reset_identifier(profile),
+                "token": local_identity.make_reset_token(profile),
+                "new_password": GOOD_PASSWORD,
+            },
+            content_type="application/json",
+        )
+        assert confirmed.status_code == 200, confirmed.content
+
     def test_a_link_gets_a_new_password_in_and_then_stops_working(self, local_mode) -> None:
         local_mode.PUBLIC_APP_BASE_URL = "https://payglue.example.com"
         client = Client()
@@ -382,30 +383,3 @@ class TestResettingAForgottenPassword:
         assert f"id={profile.pk}&" not in body
 
 
-class TestWhichVerifierIsInCharge:
-    def test_local_wins_over_leftover_supabase_settings(self, settings) -> None:
-        settings.LOCAL_AUTH_ENABLED = True
-        settings.SUPABASE_JWT_SECRET = "left-over-from-an-earlier-attempt"
-        settings.SUPABASE_JWKS_URL = ""
-        settings.FIREBASE_AUTH_ENABLED = False
-        get_auth_token_verifier.cache_clear()
-        assert isinstance(get_auth_token_verifier(), LocalAuthTokenVerifier)
-        get_auth_token_verifier.cache_clear()
-
-    def test_the_hosted_product_is_unaffected(self, settings) -> None:
-        settings.LOCAL_AUTH_ENABLED = False
-        settings.SUPABASE_JWT_SECRET = "hosted-secret"
-        settings.SUPABASE_JWKS_URL = ""
-        settings.FIREBASE_AUTH_ENABLED = False
-        get_auth_token_verifier.cache_clear()
-        assert isinstance(get_auth_token_verifier(), SupabaseJwtVerifier)
-        get_auth_token_verifier.cache_clear()
-
-    def test_nothing_configured_still_rejects_everything(self, settings) -> None:
-        settings.LOCAL_AUTH_ENABLED = False
-        settings.SUPABASE_JWT_SECRET = ""
-        settings.SUPABASE_JWKS_URL = ""
-        settings.FIREBASE_AUTH_ENABLED = False
-        get_auth_token_verifier.cache_clear()
-        assert isinstance(get_auth_token_verifier(), RejectingAuthTokenVerifier)
-        get_auth_token_verifier.cache_clear()

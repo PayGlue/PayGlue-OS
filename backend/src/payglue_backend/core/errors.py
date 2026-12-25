@@ -82,7 +82,7 @@ class GhostAddressNotAllowedError(MissingCredentialsError):
     def __init__(self, host: str) -> None:
         super().__init__(tenant_slug="", provider_key="ghost", missing_fields=("api_base_url",))
         self.args = (
-            f"{host} points to a local or private address. PayGlue does not connect to those."
+            f"{host} points to a local or private address. PayGlue OS does not connect to those."
             if host
             else "This is not a web address. It has to start with http:// or https://.",
         )
@@ -99,7 +99,7 @@ class CmsApplyEntitlementError(PayGlueError):
 class PlanLimitExceededError(PayGlueError):
     def __init__(self, resource: str, limit: int) -> None:
         super().__init__(
-            f"Your plan allows up to {limit} {resource}. Upgrade to add more."
+            f"This installation can run {limit} {resource.removesuffix('s') if limit == 1 else resource}."
         )
         self.resource = resource
         self.limit = limit

@@ -9,53 +9,33 @@ import TenantOnboardingView from '../TenantOnboardingView.vue'
 import { onboardingProviderPath } from '../../lib/connectionProviders'
 import { useSessionStore } from '../../stores/session'
 
-vi.mock('../../lib/api', () => ({
+vi.mock('../../lib/api', async (original) => ({
+  ApiHttpError: (await original<typeof import('../../lib/api')>()).ApiHttpError,
   api: { get: vi.fn() },
   createTenant: vi.fn(),
+  getInstallation: vi.fn().mockRejectedValue(new Error('offline')),
 }))
 
-vi.mock('../../lib/supabase', () => {
-  const insertTenant = vi.fn().mockResolvedValue({ error: null })
-  const insertMember = vi.fn().mockResolvedValue({ error: null })
-  const single = vi.fn().mockResolvedValue({ data: { id: 'tenant-db-id' } })
-  const eq = vi.fn(() => ({ single }))
-  const select = vi.fn(() => ({ eq }))
-  const from = vi.fn((table: string) => {
-    if (table === 'tenant_members') return { insert: insertMember }
-    return { insert: insertTenant, select }
-  })
-  return {
-    // See the note in session.spec.ts: the module gained this export with
-    // PG-237, and a mock that omits it breaks the import chain.
-    supabaseConfigured: true,
-    supabase: {
-      auth: {
-        // The session carries a user since PG-237: the view reads the id off
-        // it rather than making a second getUser() call.
-        getSession: vi.fn().mockResolvedValue({
-          data: {
-            session: {
-              access_token: 'sb-token',
-              user: { id: 'uid-1', email: 'owner@example.com' },
-            },
-          },
-        }),
-      },
-      from,
-    },
-    __mocks: { insertTenant, insertMember, single, eq, select, from },
-  }
-})
+vi.mock('../../lib/authProvider', () => ({
+  getSession: vi.fn().mockResolvedValue({
+    accessToken: 'local-token',
+    userId: 'local:1',
+    email: 'owner@example.com',
+  }),
+}))
 
-import { api, createTenant } from '../../lib/api'
-// @ts-expect-error test-only export
-import { supabase, __mocks } from '../../lib/supabase'
+vi.mock('../../components/AppShell.vue', () => ({
+  default: { template: '<div data-testid="shell"><slot /></div>' },
+}))
+
+import { ApiHttpError, api, createTenant, getInstallation } from '../../lib/api'
 
 const buildRouter = () =>
   createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/tenant/create', name: 'tenant-onboarding', component: TenantOnboardingView },
+      { path: '/t/:tenantSlug/editions', name: 'editions', component: { template: '<div>Editions</div>' } },
       { path: '/t/:tenantSlug/mappings', name: 'mappings', component: { template: '<div>Mappings</div>' } },
       { path: '/tenant/select', name: 'tenant-select', component: { template: '<div>Select</div>' } },
     ],
@@ -66,13 +46,6 @@ describe('TenantOnboardingView', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     vi.mocked(api.get).mockResolvedValue({ data: { available: true } } as any)
-    __mocks.insertTenant.mockResolvedValue({ error: null })
-    __mocks.insertMember.mockResolvedValue({ error: null })
-    vi.mocked(supabase.auth.getSession).mockResolvedValue({
-      data: {
-        session: { access_token: 'sb-token', user: { id: 'uid-1', email: 'owner@example.com' } },
-      },
-    } as any)
 
     const session = useSessionStore()
     session.$patch({
@@ -149,10 +122,7 @@ describe('TenantOnboardingView', () => {
     await fireEvent.click(screen.getByRole('button', { name: /continue/i }))
 
     await waitFor(() => {
-      expect(__mocks.insertTenant).toHaveBeenCalledWith(
-        expect.objectContaining({ slug: 'acme-corp', name: 'Acme Corp', owner_id: 'uid-1' }),
-      )
-      expect(createTenant).toHaveBeenCalledWith('sb-token', { slug: 'acme-corp' })
+      expect(createTenant).toHaveBeenCalledWith('local-token', { slug: 'acme-corp' })
       expect(bootstrapMock).toHaveBeenCalledTimes(1)
     })
     await waitFor(() => {
@@ -161,56 +131,12 @@ describe('TenantOnboardingView', () => {
     })
   })
 
-  it('writes nothing to PostgREST where there is none (PG-237)', async () => {
-    // An installation that keeps its own accounts has no Supabase project, so
-    // the two legacy mirror writes must not even be attempted. The record that
-    // counts, the one the backend makes, still gets written.
-    const { detectAuthMode } = await import('../../lib/authProvider')
-    vi.mocked(api.get).mockImplementation(async (url: string) =>
-      url.includes('/auth/local/status')
-        ? ({ data: { enabled: true, needs_setup: false } } as any)
-        : ({ data: { available: true } } as any),
-    )
-    await detectAuthMode()
-    localStorage.setItem(
-      'payglue.local.session',
-      JSON.stringify({
-        accessToken: 'local-token',
-        userId: 'local:1',
-        email: 'owner@example.com',
-        expiresAt: Math.floor(Date.now() / 1000) + 3600,
+  it('says there is no room to somebody without a publication of their own', async () => {
+    vi.mocked(createTenant).mockRejectedValue(
+      new ApiHttpError('This installation can run 1 publication.', 402, {
+        upgrade_required: true,
       }),
     )
-    vi.mocked(createTenant).mockResolvedValue({ tenant_slug: 'acme-corp' } as any)
-    const session = useSessionStore()
-    session.bootstrap = vi.fn(async () => true)
-
-    const router = buildRouter()
-    router.push('/tenant/create')
-    await router.isReady()
-
-    render(TenantOnboardingView, { global: { plugins: [router] } })
-
-    await fireEvent.update(screen.getByPlaceholderText('Acme Media'), 'Acme Corp')
-    await waitFor(() => {
-      expect(screen.getByText('Available')).toBeInTheDocument()
-    })
-    await fireEvent.click(screen.getByRole('button', { name: /continue/i }))
-
-    await waitFor(() => {
-      expect(createTenant).toHaveBeenCalledWith('local-token', { slug: 'acme-corp' })
-    })
-    expect(__mocks.insertTenant).not.toHaveBeenCalled()
-    expect(__mocks.insertMember).not.toHaveBeenCalled()
-
-    // Put the module back for whatever runs next.
-    vi.mocked(api.get).mockResolvedValue({ data: { available: true } } as any)
-    await detectAuthMode()
-    localStorage.clear()
-  })
-
-  it('shows API errors inline when tenant creation fails', async () => {
-    __mocks.insertTenant.mockResolvedValue({ error: { message: 'Tenant slug already exists' } })
 
     const router = buildRouter()
     router.push('/tenant/create')
@@ -231,8 +157,68 @@ describe('TenantOnboardingView', () => {
     await fireEvent.click(screen.getByRole('button', { name: /continue/i }))
 
     await waitFor(() => {
-      expect(screen.getByText(/tenant slug already exists/i)).toBeInTheDocument()
+      expect(screen.getByText(/covers no more publications/i)).toBeInTheDocument()
     })
-    expect(createTenant).not.toHaveBeenCalled()
+    expect(screen.queryByText(/connect your ghost blog/i)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['on its own for the first publication', [], false],
+    ['inside the dashboard for every further one', ['first-pub'], true],
+  ] as const)('opens %s', async (_name, slugs, inShell) => {
+    useSessionStore().memberships = slugs.map((slug) => ({
+      tenant_id: '', tenant_slug: slug, tenant_name: slug, role: 'owner', status: 'active',
+    }))
+    const router = buildRouter()
+    router.push('/tenant/create')
+    await router.isReady()
+
+    render(TenantOnboardingView, { global: { plugins: [router] } })
+
+    expect(screen.queryByTestId('shell') !== null).toBe(inShell)
+    expect(
+      screen.getByText(inShell ? 'Add a publication' : 'Create your publication'),
+    ).toBeInTheDocument()
+  })
+
+  describe('without room for one more', () => {
+    const full = { publications: { used: 3, limit: 3, free: 3 } } as any
+    const withDashboard = () => {
+      const session = useSessionStore()
+      session.$patch({
+        memberships: [{ tenant_id: '', tenant_slug: 'first', tenant_name: 'first', role: 'owner', status: 'active' }],
+      })
+      session.activeTenantSlug = 'first'
+    }
+    const open = async () => {
+      const router = buildRouter()
+      router.push('/tenant/create')
+      await router.isReady()
+      render(TenantOnboardingView, { global: { plugins: [router] } })
+      return router
+    }
+
+    it('leads to the editions before a name is typed', async () => {
+      withDashboard()
+      vi.mocked(getInstallation).mockResolvedValue(full)
+
+      const router = await open()
+
+      await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/t/first/editions?add=1'))
+      expect(createTenant).not.toHaveBeenCalled()
+    })
+
+    it('leads to the editions when the backend says so only at the end', async () => {
+      withDashboard()
+      vi.mocked(getInstallation).mockRejectedValue(new Error('offline'))
+      vi.mocked(createTenant).mockRejectedValue(new ApiHttpError('full', 402, { upgrade_required: true }))
+
+      const router = await open()
+      await fireEvent.update(screen.getByPlaceholderText('Acme Media'), 'The second')
+      await waitFor(() => expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled())
+      await fireEvent.click(screen.getByRole('button', { name: /continue/i }))
+
+      await waitFor(() => expect(router.currentRoute.value.name).toBe('editions'))
+    })
   })
 })

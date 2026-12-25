@@ -6,7 +6,7 @@ import pytest
 from django.core import mail
 
 from payglue_backend.authn.lifecycle_emails import (
-    send_ghost_delivery_alert,
+    send_delivery_failure_alert,
     send_owner_transfer_request_email,
 )
 
@@ -32,7 +32,14 @@ def test_owner_transfer_email_is_english_and_branded() -> None:
 
 
 def test_ghost_delivery_alert_is_english_and_branded() -> None:
-    assert send_ghost_delivery_alert("owner@example.com", "pub") is True
+    assert send_delivery_failure_alert(
+        "owner@example.com",
+        tenant_slug="pub",
+        kind="ghost",
+        provider_key="polar",
+        count=1,
+        since="25 Aug 2026",
+    ) is True
 
     assert len(mail.outbox) == 1
     msg = mail.outbox[0]

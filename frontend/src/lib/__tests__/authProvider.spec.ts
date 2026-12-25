@@ -1,203 +1,141 @@
 // Copyright (c) 2026 PayGlue by André Nünninghoff
 // Licensed under the Business Source License 1.1, see LICENSE.md
-//
-// Where identity comes from (PG-237). The point of these is that the two modes
-// are interchangeable from the outside, and that the one which keeps its own
-// accounts never reaches for an SDK that is not there.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-// vi.mock is hoisted above everything, so the doubles have to be created
-// inside the factory and reached through vi.mocked afterwards.
-vi.mock('../supabase', () => ({
-  supabaseConfigured: true,
-  supabase: {
-    auth: {
-      getSession: vi.fn(),
-      signOut: vi.fn(),
-      signInWithPassword: vi.fn(),
-      onAuthStateChange: vi.fn(),
-    },
-  },
-}))
-
-vi.mock('../api', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
-
+import { AxiosError, AxiosHeaders } from 'axios'
 import { api } from '../api'
-import { supabase } from '../supabase'
-
-const getSessionMock = vi.mocked(supabase.auth.getSession)
-const signOutMock = vi.mocked(supabase.auth.signOut)
-const signInWithPasswordMock = vi.mocked(supabase.auth.signInWithPassword)
-const apiGet = vi.mocked(api.get)
-const apiPost = vi.mocked(api.post)
-
 import {
-  authMode,
-  capabilities,
-  detectAuthMode,
+  changePassword,
+  confirmPasswordReset,
   getSession,
   installationNeedsSetup,
+  loadInstallationStatus,
+  markSetupFinished,
+  installationSetupIsOpen,
+  bootstrapFirstAccount,
   signInWithPassword,
   signOut,
 } from '../authProvider'
 
-const LOCAL_KEY = 'payglue.local.session'
+const KEY = 'payglue.local.session'
 
-const goLocal = async (needsSetup = false) => {
-  apiGet.mockResolvedValue({ data: { enabled: true, needs_setup: needsSetup } })
-  await detectAuthMode()
-}
+const tokenResponse = (token: string) => ({
+  data: {
+    access_token: token,
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: 'local:1', email: 'owner@example.com' },
+  },
+})
 
-const goHosted = async () => {
-  apiGet.mockResolvedValue({ data: { enabled: false, needs_setup: false } })
-  await detectAuthMode()
-}
+const refusal = (status: number, data: unknown) =>
+  new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+    status,
+    data,
+    statusText: '',
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+  })
 
-describe('which provider is in charge', () => {
+const store = (expiresIn: number) =>
+  localStorage.setItem(
+    KEY,
+    JSON.stringify({
+      accessToken: 'stored-token',
+      userId: 'local:1',
+      email: 'owner@example.com',
+      expiresAt: Math.floor(Date.now() / 1000) + expiresIn,
+    }),
+  )
+
+describe('accounts on this installation', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.restoreAllMocks()
     localStorage.clear()
   })
 
-  it('follows what the backend reports, not what the build assumed', async () => {
-    await goLocal()
-    expect(authMode()).toBe('local')
-
-    await goHosted()
-    expect(authMode()).toBe('supabase')
-  })
-
-  it('falls back to the hosted path when the backend has no such route', async () => {
-    // An older backend answers 404. That is not a failure, it just means the
-    // installation predates local accounts.
-    apiGet.mockRejectedValue(new Error('404'))
-    await detectAuthMode()
-    expect(authMode()).toBe('supabase')
-  })
-
-  it('reports a setup-needed installation only while it has no account', async () => {
-    await goLocal(true)
+  it('needs the setup only while there is no account', async () => {
+    const get = vi.spyOn(api, 'get')
+    get.mockResolvedValue({ data: { needs_setup: true } })
+    await loadInstallationStatus()
     expect(installationNeedsSetup()).toBe(true)
 
-    await goLocal(false)
+    get.mockResolvedValue({ data: { needs_setup: false } })
+    await loadInstallationStatus()
     expect(installationNeedsSetup()).toBe(false)
   })
 
-  it('offers no authenticator app where there is none to offer', async () => {
-    await goLocal()
-    expect(capabilities()).toEqual({
-      mfa: false,
-      oauth: false,
-      magicLink: false,
-      emailChange: false,
-      profileMetadata: false,
-      passwordSignIn: true,
-    })
+  it('keeps the setup open for the first account until the last step', async () => {
+    const get = vi.spyOn(api, 'get')
+    get.mockResolvedValue({ data: { needs_setup: true, setup_finished: false } })
+    await loadInstallationStatus()
+    expect(installationSetupIsOpen()).toBe(false)
 
-    await goHosted()
-    expect(capabilities()).toEqual({
-      mfa: true,
-      oauth: true,
-      magicLink: true,
-      emailChange: true,
-      profileMetadata: true,
-      passwordSignIn: true,
-    })
-  })
-})
+    vi.spyOn(api, 'post').mockResolvedValue(tokenResponse('token-abc'))
+    await bootstrapFirstAccount('owner@example.com', 'a-real-password')
+    expect(installationSetupIsOpen()).toBe(true)
+    markSetupFinished()
+    expect(installationSetupIsOpen()).toBe(false)
 
-describe('accounts on this server', () => {
-  beforeEach(async () => {
-    vi.clearAllMocks()
-    localStorage.clear()
-    await goLocal()
+    get.mockResolvedValue({ data: { needs_setup: false, setup_finished: false } })
+    await loadInstallationStatus()
+    expect(installationSetupIsOpen()).toBe(true)
   })
 
-  it('signing in stores a session the rest of the app can read back', async () => {
-    apiPost.mockResolvedValue({
-      data: {
-        access_token: 'token-abc',
-        expires_at: Math.floor(Date.now() / 1000) + 3600,
-        user: { id: 'local:1', email: 'owner@example.com' },
-      },
-    })
+  it('shows the sign-in rather than the setup when the backend does not answer', async () => {
+    vi.spyOn(api, 'get').mockRejectedValue(new Error('down'))
+    await loadInstallationStatus()
+    expect(installationNeedsSetup()).toBe(false)
+  })
 
-    const session = await signInWithPassword('owner@example.com', 'a-real-password')
-    expect(session.accessToken).toBe('token-abc')
-    expect(await getSession()).toMatchObject({
+  it('keeps the session it signed in with', async () => {
+    vi.spyOn(api, 'post').mockResolvedValue(tokenResponse('token-abc'))
+    await signInWithPassword('owner@example.com', 'a-real-password')
+    expect(await getSession()).toEqual({
       accessToken: 'token-abc',
+      userId: 'local:1',
       email: 'owner@example.com',
     })
-    // The hosted SDK must not have been touched at all.
-    expect(signInWithPasswordMock).not.toHaveBeenCalled()
   })
 
-  it('an expired token is not offered as a session', async () => {
-    localStorage.setItem(
-      LOCAL_KEY,
-      JSON.stringify({
-        accessToken: 'stale',
-        userId: 'local:1',
-        email: 'owner@example.com',
-        expiresAt: Math.floor(Date.now() / 1000) - 60,
-      }),
+  it('passes on the reason the backend gives', async () => {
+    const post = vi.spyOn(api, 'post')
+    post.mockRejectedValue(refusal(401, { detail: 'Email or password is incorrect.' }))
+    await expect(signInWithPassword('a@example.com', 'x')).rejects.toThrow(
+      'Email or password is incorrect.',
     )
-    expect(await getSession()).toBeNull()
-    expect(localStorage.getItem(LOCAL_KEY)).toBeNull()
-  })
 
-  it('rubbish in storage is treated as no session rather than crashing', async () => {
-    localStorage.setItem(LOCAL_KEY, 'not json')
-    expect(await getSession()).toBeNull()
-  })
-
-  it('signing out forgets the token without calling anywhere', async () => {
-    localStorage.setItem(
-      LOCAL_KEY,
-      JSON.stringify({
-        accessToken: 't',
-        userId: 'local:1',
-        email: 'owner@example.com',
-        expiresAt: Math.floor(Date.now() / 1000) + 3600,
-      }),
+    post.mockRejectedValue(refusal(400, { new_password: ['This password is too common.'] }))
+    await expect(confirmPasswordReset('id', 'token', 'password123')).rejects.toThrow(
+      /^This password is too common\.$/,
     )
+  })
+
+  it('does not offer an expired token', async () => {
+    store(-60)
+    expect(await getSession()).toBeNull()
+    expect(localStorage.getItem(KEY)).toBeNull()
+  })
+
+  it('treats rubbish in storage as no session', async () => {
+    localStorage.setItem(KEY, 'not json')
+    expect(await getSession()).toBeNull()
+  })
+
+  it('forgets the token on sign-out', async () => {
+    store(3600)
     await signOut()
     expect(await getSession()).toBeNull()
-    expect(signOutMock).not.toHaveBeenCalled()
-  })
-})
-
-describe('the hosted path is unchanged', () => {
-  beforeEach(async () => {
-    vi.clearAllMocks()
-    localStorage.clear()
-    await goHosted()
   })
 
-  it('reads the session from the SDK', async () => {
-    // Only the three fields the adapter reads; the full User type is a lot of
-    // shape for no extra assurance. Same idiom as session.spec.ts.
-    getSessionMock.mockResolvedValue({
-      data: {
-        session: {
-          access_token: 'supabase-token',
-          user: { id: 'uuid-1', email: 'someone@example.com' },
-        },
-      },
-    } as any)
-    expect(await getSession()).toEqual({
-      accessToken: 'supabase-token',
-      userId: 'uuid-1',
-      email: 'someone@example.com',
-    })
-  })
-
-  it('signs out through the SDK', async () => {
-    signOutMock.mockResolvedValue({ error: null })
-    await signOut()
-    expect(signOutMock).toHaveBeenCalledOnce()
-    // And never writes the local key, which would outlive the hosted session.
-    expect(localStorage.getItem(LOCAL_KEY)).toBeNull()
+  it('changes the password as the signed-in account and keeps the new token', async () => {
+    store(3600)
+    const post = vi.spyOn(api, 'post').mockResolvedValue(tokenResponse('fresh-token'))
+    await changePassword('old-password-1', 'new-password-1')
+    expect(post).toHaveBeenCalledWith(
+      '/api/v1/auth/local/password',
+      { current_password: 'old-password-1', new_password: 'new-password-1' },
+      { headers: { Authorization: 'Bearer stored-token' } },
+    )
+    expect((await getSession())?.accessToken).toBe('fresh-token')
   })
 })

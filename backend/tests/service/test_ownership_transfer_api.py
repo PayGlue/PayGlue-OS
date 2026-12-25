@@ -152,7 +152,7 @@ def test_confirm_by_current_owner_swaps_roles(monkeypatch) -> None:
     target.refresh_from_db()
     owner.refresh_from_db()
     assert target.role == TenantMembership.Role.OWNER
-    assert owner.role == TenantMembership.Role.BILLING_ADMIN
+    assert owner.role == TenantMembership.Role.ADMIN
     assert _pending() is None
 
 

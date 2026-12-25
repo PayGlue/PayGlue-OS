@@ -16,6 +16,10 @@ This starts:
 - `redis` on `localhost:6379`
 - Django web app on `http://localhost:8000`
 - Celery worker connected to Redis
+- the dashboard on `http://localhost:5173`
+
+It uses `docker-compose.dev.yml`: mounted source code, servers that reload and well
+known passwords. `docker-compose.yml` in the same folder is the one for real use.
 
 Useful commands (from repo root):
 
@@ -24,7 +28,7 @@ make docker-logs
 make docker-down
 ```
 
-The root `docker-compose.yml` wires app services with:
+It wires the app services with:
 
 - `DATABASE_URL=postgresql://postgres:postgres@postgres:5432/ghost_glue`
 - `CELERY_BROKER_URL=redis://redis:6379/0`

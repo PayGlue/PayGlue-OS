@@ -2,14 +2,9 @@
 # Licensed under the Business Source License 1.1, see LICENSE.md
 import re
 
-from django.db import IntegrityError
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 
-from payglue_backend.authn.profile_gate import (
-    InviteGateError,
-    resolve_profile_with_invite_gate,
-)
 from payglue_backend.authn.verifier import (
     AuthVerificationUnavailableError,
     ExpiredAuthTokenError,
@@ -25,6 +20,8 @@ _BEARER_PATTERN = re.compile(
 
 
 class SupabaseBearerAuthentication(BaseAuthentication):
+    """Resolves the bearer token this installation issued to an account."""
+
     def authenticate_header(self, request: object) -> str:
         del request
         return "Bearer"
@@ -51,17 +48,11 @@ class SupabaseBearerAuthentication(BaseAuthentication):
                 "Authentication service is unavailable."
             ) from exc
 
-        # Same invite-gated resolution AuthSessionView uses, so a brand-new
-        # invited user's very first authenticated call (whichever endpoint
-        # that happens to be) still provisions their profile correctly, while
-        # a verified JWT with no invite behind it (e.g. an uninvited OAuth
-        # sign-in) is rejected rather than silently provisioned.
-        try:
-            profile = resolve_profile_with_invite_gate(claims)
-        except IntegrityError as exc:
-            raise AuthenticationFailed("Authentication profile conflict.") from exc
-        except InviteGateError as exc:
-            raise AuthenticationFailed(str(exc)) from exc
+        # A valid token never creates an account. Accounts come from the setup
+        # screen or from an invitation, nowhere else.
+        profile = UserProfile.objects.filter(firebase_uid=claims.firebase_uid).first()
+        if profile is None:
+            raise AuthenticationFailed("Authentication token is invalid.")
 
         request._request.user_profile = profile
         return profile, None

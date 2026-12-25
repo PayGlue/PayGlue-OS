@@ -1,0 +1,170 @@
+# For working on PayGlue OS itself: source code mounted, servers that reload, debug
+# output, well known passwords. Never put this on a server, docker-compose.yml is
+# for that.
+#
+#   docker compose -f docker-compose.dev.yml up -d --build
+#
+# Every port is open on this computer only. The numbers come from the
+# environment, so a machine that already runs Postgres or Redis does not need
+# this file edited.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ghost_glue
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - ghost_glue_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ghost_glue"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - ghost_glue_redis_data:/data
+
+  web:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    ports:
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
+    environment:
+      DJANGO_SETTINGS_MODULE: payglue_backend.config.settings
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/ghost_glue
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
+      DJANGO_ALLOWED_HOSTS: web,${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
+      # Links in mails point to the dashboard, webhook addresses to the API.
+      PUBLIC_APP_BASE_URL: ${PUBLIC_APP_BASE_URL:-http://localhost:5173}
+      PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
+      INSTALLATION_MODE: ${INSTALLATION_MODE:-}
+      # Outgoing mail. What is saved in the dashboard wins over these.
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-payglue_backend.core.email_backend.ResendAPIEmailBackend}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue OS <noreply@localhost>}
+      INTERNAL_ADMIN_EMAIL: ${INTERNAL_ADMIN_EMAIL:-}
+      # The Ghost from this file. Every other private address is refused.
+      GHOST_PRIVATE_HOSTS: ${GHOST_PRIVATE_HOSTS:-ghost}
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-bWFzdGVya2V5Zm9ybG9jYWxkZXZlbG9wbWVudG9ubHk=}
+      HOME: /tmp
+    volumes:
+      - ./backend:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+      dockerfile: Dockerfile
+    command: npm run dev -- --host 0.0.0.0 --port 5173
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "127.0.0.1:${FRONTEND_HOST_PORT:-5173}:5173"
+    environment:
+      VITE_API_BASE_URL: ''
+      VITE_DEV_PROXY_TARGET: http://web:8000
+    depends_on:
+      web:
+        condition: service_started
+
+  celery:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    # --beat also runs the nightly jobs and the daily summary. Only one worker
+    # may have it, otherwise they run twice.
+    command: celery -A payglue_backend.config worker --beat --schedule=/tmp/celerybeat-schedule --loglevel=info
+    volumes:
+      - ./backend:/app
+    environment:
+      DJANGO_SETTINGS_MODULE: payglue_backend.config.settings
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/ghost_glue
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
+      DJANGO_ALLOWED_HOSTS: web,${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
+      # Links in mails point to the dashboard, webhook addresses to the API.
+      PUBLIC_APP_BASE_URL: ${PUBLIC_APP_BASE_URL:-http://localhost:5173}
+      PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-}
+      INSTALLATION_MODE: ${INSTALLATION_MODE:-}
+      # Outgoing mail. What is saved in the dashboard wins over these.
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-payglue_backend.core.email_backend.ResendAPIEmailBackend}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-PayGlue OS <noreply@localhost>}
+      INTERNAL_ADMIN_EMAIL: ${INTERNAL_ADMIN_EMAIL:-}
+      # The Ghost from this file. Every other private address is refused.
+      GHOST_PRIVATE_HOSTS: ${GHOST_PRIVATE_HOSTS:-ghost}
+      CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:-bWFzdGVya2V5Zm9ybG9jYWxkZXZlbG9wbWVudG9ubHk=}
+      HOME: /tmp
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  ghost-db:
+    image: mysql:8.0
+    profiles: ["ghost"]
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: ghost
+      MYSQL_USER: ghost
+      MYSQL_PASSWORD: ghost
+    command: --default-authentication-plugin=mysql_native_password
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - ghost_glue_ghost_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      interval: 8s
+      timeout: 5s
+      retries: 20
+
+  ghost:
+    image: ghost:5-alpine
+    profiles: ["ghost"]
+    depends_on:
+      ghost-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:2368:2368"
+    environment:
+      database__client: mysql
+      database__connection__host: ghost-db
+      database__connection__user: ghost
+      database__connection__password: ghost
+      database__connection__database: ghost
+      url: http://localhost:2368
+    volumes:
+      - ghost_glue_ghost_content:/var/lib/ghost/content
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:2368/ghost/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+
+volumes:
+  ghost_glue_postgres_data:
+  ghost_glue_redis_data:
+  ghost_glue_ghost_mysql_data:
+  ghost_glue_ghost_content:

@@ -19,6 +19,7 @@ it never shows that the domain is verified, that the branded HTML renders in a
 real client, or that Resend accepts the payload at all. This exercises the real
 path while making it impossible to write to anybody but ourselves.
 """
+import copy
 import json
 from urllib import error, request
 
@@ -26,6 +27,30 @@ from django.conf import settings
 from django.core.mail.backends.base import BaseEmailBackend
 
 RESEND_API_URL = "https://api.resend.com/emails"
+
+
+def redirected(message):
+    """The message, or with EMAIL_REDIRECT_TO a copy that only goes there.
+
+    Everything, including cc and bcc, or a staging cron would still reach a real
+    person through a copy line. The original recipients go into the subject and
+    a header, so a redirected mail is never mistaken for a real one, and so it
+    stays obvious who it was for.
+    """
+    redirect_to = getattr(settings, "EMAIL_REDIRECT_TO", "")
+    if not redirect_to:
+        return message
+    original = ", ".join(
+        list(message.to) + list(message.cc or []) + list(message.bcc or [])
+    )
+    changed = copy.copy(message)
+    changed.to, changed.cc, changed.bcc = [redirect_to], [], []
+    changed.subject = f"[staging -> {original}] {message.subject}"
+    changed.extra_headers = {
+        **message.extra_headers,
+        "X-PayGlue-Original-To": original or "(none)",
+    }
+    return changed
 
 
 class ResendAPIEmailBackend(BaseEmailBackend):
@@ -36,7 +61,9 @@ class ResendAPIEmailBackend(BaseEmailBackend):
     the real Resend error, so the admin "send test" button can show it.
     """
 
-    def __init__(self, *, fail_silently: bool = False, alias=None, **kwargs) -> None:
+    def __init__(
+        self, *, api_key: str = "", fail_silently: bool = False, alias=None, **kwargs
+    ) -> None:
         # Django 6.1 serves fail_silently off BaseEmailBackend.__getattr__ with a
         # deprecation warning, and 7.0 will raise a TypeError for the keyword. A
         # backend that honours it has to own the attribute, which is what the
@@ -45,12 +72,13 @@ class ResendAPIEmailBackend(BaseEmailBackend):
         # Railway blocks outbound SMTP.
         super().__init__(alias=alias, **kwargs)
         self.fail_silently = fail_silently
+        self._api_key = api_key
 
     def send_messages(self, email_messages) -> int:
         if not email_messages:
             return 0
 
-        api_key = getattr(settings, "RESEND_API_KEY", "")
+        api_key = self._api_key or getattr(settings, "RESEND_API_KEY", "")
         if not api_key:
             if not self.fail_silently:
                 raise RuntimeError(
@@ -69,7 +97,7 @@ class ResendAPIEmailBackend(BaseEmailBackend):
         return sent
 
     def _send(self, message, api_key: str) -> None:
-        redirect_to = getattr(settings, "EMAIL_REDIRECT_TO", "")
+        message = redirected(message)
 
         payload = {
             "from": message.from_email or settings.DEFAULT_FROM_EMAIL,
@@ -83,20 +111,8 @@ class ResendAPIEmailBackend(BaseEmailBackend):
             payload["bcc"] = list(message.bcc)
         if message.reply_to:
             payload["reply_to"] = list(message.reply_to)
-
-        if redirect_to:
-            # Everything, including cc and bcc, or a staging cron would still
-            # reach a real person through a copy line. The original recipients
-            # go into the subject and a header so a redirected mail is never
-            # mistaken for a real one, and so it stays obvious who it was for.
-            original = ", ".join(
-                list(message.to) + list(message.cc or []) + list(message.bcc or [])
-            )
-            payload["to"] = [redirect_to]
-            payload.pop("cc", None)
-            payload.pop("bcc", None)
-            payload["subject"] = f"[staging -> {original}] {payload['subject']}"
-            payload["headers"] = {"X-PayGlue-Original-To": original or "(none)"}
+        if message.extra_headers:
+            payload["headers"] = dict(message.extra_headers)
         # EmailMultiAlternatives carries the branded HTML part here.
         for content, mimetype in getattr(message, "alternatives", []) or []:
             if mimetype == "text/html":

@@ -30,6 +30,7 @@ import {
 import { entitlementKeyForProduct, ruleForProduct } from '../lib/mappingKeys'
 import type { ProductMapping } from '../types/api'
 import { useHeaderScriptStatus } from '../composables/useHeaderScriptStatus'
+import { PRODUCT } from '../lib/product'
 
 const session = useSessionStore()
 const { isInstalled: headerScriptInstalled } = useHeaderScriptStatus()
@@ -831,7 +832,7 @@ const step2Config = computed(() => {
               Without a button URL the paywall shows no button, and readers have no way to buy.
             </p>
             <p v-if="polarSandbox" class="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
-              Polar sandbox connected. Sandbox checkout links only open when logged into Polar. This is a Polar sandbox limitation, not a PayGlue issue. Production checkout links work publicly without login.
+              Polar sandbox connected. Sandbox checkout links only open when logged into Polar. This is a Polar sandbox limitation, not a {{ PRODUCT }} issue. Production checkout links work publicly without login.
             </p>
           </div>
 
