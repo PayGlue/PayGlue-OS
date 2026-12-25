@@ -68,6 +68,21 @@ answers with `"status": "ok"` when the database, the queue and the worker are
 running. If the answer is a web page, your proxy sends the request to something
 else, and webhooks would not arrive either.
 
+### Webhooks on your own computer
+
+A payment provider cannot reach `localhost`. To test a real purchase before you
+have a server, open a tunnel to the backend of `docker-compose.dev.yml`, for
+example with [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/):
+
+```bash
+cloudflared tunnel --url http://localhost:8000
+```
+
+It prints an address like `https://some-words.trycloudflare.com`. Give the provider
+the webhook address from the dashboard, with the address of the tunnel in place of
+`http://localhost:5173`. The tunnel is public while it runs and gets a new address
+every time, so stop it when you are done testing.
+
 ---
 
 ## Updates and backups

@@ -58,7 +58,7 @@ const id = useId()
       legend="Where PayGlue runs"
       hide-legend
       :options="[
-        { value: 'local', label: 'On this computer, to try it out', text: 'Payment providers cannot reach it, so no real purchase arrives here.' },
+        { value: 'local', label: 'On this computer, to try it out', text: 'Payment providers can only reach it through a tunnel, for example Cloudflare Tunnel.' },
         { value: 'server', label: 'On a server, for real readers', text: 'Needs a domain with HTTPS. Your payment providers send their webhooks there.' },
       ]"
     />
