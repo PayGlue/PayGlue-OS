@@ -27,7 +27,11 @@ from payglue_backend.authn.rbac import (
     TenantReadOwnerAdminWrite,
     resolve_tenant_membership,
 )
-from payglue_backend.core.errors import MissingCredentialsError, PlanLimitExceededError
+from payglue_backend.core.errors import (
+    GhostAddressNotAllowedError,
+    MissingCredentialsError,
+    PlanLimitExceededError,
+)
 from payglue_backend.core.models import TenantContext
 from payglue_backend.http.throttling import DynamicScopedRateThrottle
 from payglue_backend.tenants.audit import write_public_audit_event
@@ -830,6 +834,10 @@ class TenantIntegrationHealthView(APIView):
             ok = bool(raw_result.get("ok"))
             code = str(raw_result.get("code", "unknown"))
             message = str(raw_result.get("message", ""))
+        except GhostAddressNotAllowedError as exc:
+            ok = False
+            code = "address_not_allowed"
+            message = str(exc)
         except MissingCredentialsError as exc:
             ok = False
             code = "missing_credentials"

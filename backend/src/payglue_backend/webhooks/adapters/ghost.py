@@ -15,6 +15,7 @@ from urllib.parse import urlparse, quote
 
 from payglue_backend.core.errors import (
     CmsApplyEntitlementError,
+    GhostAddressNotAllowedError,
     MissingCredentialsError,
 )
 from payglue_backend.core.interfaces import CredentialProvider
@@ -166,23 +167,17 @@ class GhostCmsAdapter:
     @staticmethod
     def _validate_base_url(url: str) -> None:
         parsed = urlparse(url)
-        if parsed.scheme not in ("http", "https"):
-            raise MissingCredentialsError(
-                tenant_slug="", provider_key="ghost", missing_fields=("api_base_url",)
-            )
         hostname = parsed.hostname or ""
+        if parsed.scheme not in ("http", "https"):
+            raise GhostAddressNotAllowedError("")
         try:
             addr = ipaddress.ip_address(hostname)
             if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved:
-                raise MissingCredentialsError(
-                    tenant_slug="", provider_key="ghost", missing_fields=("api_base_url",)
-                )
+                raise GhostAddressNotAllowedError(hostname)
         except ValueError:
             lower = hostname.lower()
             if lower in ("localhost", "localhost.localdomain") or lower.endswith(".internal") or lower.endswith(".local"):
-                raise MissingCredentialsError(
-                    tenant_slug="", provider_key="ghost", missing_fields=("api_base_url",)
-                )
+                raise GhostAddressNotAllowedError(hostname)
 
     def apply_entitlement(
         self,
